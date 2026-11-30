@@ -1,3 +1,4 @@
+// Consola del harness externo (PoC): controles de la organizacion y de cada agente, via el proxy /harness-consola.
 import {
   Content,
   Header,
