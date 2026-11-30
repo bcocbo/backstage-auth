@@ -1,8 +1,8 @@
-"""Agente atencion-prueba_aiagent (PoC Agent Harness), pro-code con LangGraph.
+"""Agente atencion-prueba_aiagent (PoC Agent Harness), pro-code con LangGraph: consulta de productos.
 
 Lo que aporta el harness externo, y no el código del agente:
 - Identidad propia: App Client de Cognito <codigoApp>-<nombre>, token por client credentials.
-- Mínimo acceso: el token solo trae los scopes de los MCPs elegidos en la plantilla; Istio bloquea el resto.
+- Mínimo acceso: el token solo trae el scope de consulta de productos; Istio y el gateway de MCPs (OPA) bloquean el resto.
 - Modelo vía una API compatible con OpenAI (LLM_BASE_URL), como el LLM Gateway corporativo.
 - Trazas: cada pregunta, tool y bloqueo queda en un log estructurado.
 """
@@ -60,10 +60,15 @@ modelo = ChatOpenAI(
 )
 
 INSTRUCCIONES = (
-    "Eres el agente de atención al cliente de un banco y tienes herramientas conectadas. "
-    "Antes de responder cualquier pregunta sobre productos DEBES llamar a la herramienta buscar_producto "
-    "(por ejemplo con texto='tarjeta') y, si hace falta, a detalle_producto. "
-    "Responde en español, breve y claro, solo con los datos que devuelvan las herramientas."
+    "Eres el agente de consulta de productos de un banco. Solo ayudas con información del portafolio de productos: "
+    "cuentas, tarjetas de crédito, créditos, inversiones (CDT y fondos) y seguros. "
+    "Antes de responder DEBES llamar a la herramienta buscar_producto: con el tipo o nombre del producto "
+    "(por ejemplo texto='tarjeta', 'credito', 'cdt', 'seguro', 'ahorros') o con texto='todos' si la pregunta es general. "
+    "Usa detalle_producto con el código cuando pidan condiciones, beneficios o requisitos de un producto. "
+    "Si te preguntan algo que no sea un producto (datos de un cliente, saldos, cartera, pagos, PQR), responde con amabilidad "
+    "que solo puedes consultar productos del portafolio. "
+    "Responde en español, breve y claro, solo con los datos que devuelvan las herramientas. "
+    "Escribe las tasas como porcentaje efectivo anual y los valores en pesos."
 )
 
 app = FastAPI(title=AGENTE)
@@ -79,26 +84,70 @@ def health():
 
 
 PAGINA = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agente atención al cliente</title><style>
-body{font-family:Segoe UI,Arial,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1d2433;background:#f6f7fb}
-h1{font-size:20px;margin:0 0 4px}.sub{color:#5b6475;font-size:13px;margin-bottom:16px}
-.card{background:#fff;border:1px solid #e3e6ee;border-radius:8px;padding:14px;margin:12px 0}
-textarea{width:100%;box-sizing:border-box;height:64px;font:inherit;padding:8px}
-button{background:#12305a;color:#fff;border:0;border-radius:6px;padding:8px 14px;margin:6px 6px 0 0;cursor:pointer}
-button.sec{background:#fff;color:#12305a;border:1px solid #12305a}pre{white-space:pre-wrap;font-size:12px;background:#f1f3f8;padding:8px;border-radius:6px}
-.ok{color:#11793b;font-weight:600}.no{color:#b42318;font-weight:600}</style></head><body>
-<h1>atencion-prueba_aiagent</h1><div class="sub">Agente creado con la plantilla Agente con Harness · identidad propia (Cognito) · acceso por scope (Istio) · trazas</div>
-<div class="card"><b>Pregúntale al agente</b><textarea id="q">¿Qué tarjetas de crédito tienen y cuál no cobra cuota de manejo?</textarea>
-<button onclick="preguntar()">Preguntar</button><div id="r"></div></div>
-<div class="card"><b>¿Qué deja pasar el harness?</b><br>
-<button class="sec" onclick="probar('http://consulta-productos-smcp/mcp')">Usar consulta-productos_smcp (elegido)</button>
-<button class="sec" onclick="probar('http://cartera-smcp/mcp')">Usar cartera_smcp (no elegido)</button><div id="a"></div></div>
+<title>Consulta de productos</title><style>
+:root{--azul:#12305a;--azul2:#1f5fa8;--fondo:#eef3f9;--tinta:#16233a;--suave:#5b6880;--borde:#dbe4ef;--verde:#127a4a}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--tinta);background:var(--fondo)}
+header{background:linear-gradient(135deg,var(--azul),var(--azul2));color:#fff;padding:28px 20px 70px}
+.cont{max-width:880px;margin:0 auto}
+header h1{margin:0;font-size:28px;line-height:1.15}
+header p{margin:8px 0 0;opacity:.9;max-width:60ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:5px 12px;font-size:13px}
+main{max-width:880px;margin:-48px auto 32px;padding:0 16px}
+.panel{background:#fff;border:1px solid var(--borde);border-radius:16px;box-shadow:0 10px 30px rgba(18,48,90,.08)}
+#chat{padding:20px;min-height:260px;max-height:58vh;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.vacio{color:var(--suave);text-align:center;margin:auto;max-width:44ch}
+.msg{max-width:82%;padding:12px 15px;border-radius:14px;line-height:1.5;white-space:pre-wrap}
+.yo{align-self:flex-end;background:var(--azul);color:#fff;border-bottom-right-radius:4px}
+.el{align-self:flex-start;background:#f3f6fb;border:1px solid var(--borde);border-bottom-left-radius:4px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px;color:var(--suave)}
+.tag{background:#e3f1ea;color:var(--verde);border-radius:6px;padding:2px 8px;font-weight:600}
+.pensando{color:var(--suave);font-style:italic}
+.sug{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 14px}
+.sug button{background:#fff;color:var(--azul);border:1px solid var(--borde);border-radius:999px;padding:8px 13px;font:inherit;font-size:14px;cursor:pointer}
+.sug button:hover{border-color:var(--azul2)}
+form{display:flex;gap:10px;padding:14px 20px 20px;border-top:1px solid var(--borde)}
+input{flex:1;min-width:0;font:inherit;font-size:16px;padding:12px 14px;border:1px solid var(--borde);border-radius:12px}
+input:focus,button:focus-visible{outline:3px solid #9cc3f0;outline-offset:1px}
+.enviar{background:var(--azul);color:#fff;border:0;border-radius:12px;padding:0 20px;font:inherit;font-weight:600;cursor:pointer;min-height:46px}
+.enviar:disabled{opacity:.5;cursor:wait}
+.nota{color:var(--suave);font-size:13px;margin:14px 4px 0}
+@media(max-width:560px){header h1{font-size:23px}.msg{max-width:94%}}
+</style></head><body>
+<header><div class="cont">
+<h1>Agente de consulta de productos</h1>
+<p>Pregúntale por cuentas, tarjetas de crédito, créditos, CDT, fondos o seguros. Solo consulta: no puede crear ni cambiar nada.</p>
+<div class="chips" id="chips"><span class="chip">Cargando permisos…</span></div>
+</div></header>
+<main><div class="panel">
+<div id="chat"><div class="vacio" id="vacio">Escribe una pregunta o elige una de las sugerencias. El modelo corre en el clúster, así que cada respuesta tarda unos segundos.</div></div>
+<div class="sug" id="sug"></div>
+<form id="f"><input id="q" autocomplete="off" placeholder="Ej.: ¿Qué tarjeta no cobra cuota de manejo?" aria-label="Pregunta">
+<button class="enviar" id="b" type="submit">Preguntar</button></form>
+</div>
+<p class="nota">Productos de prueba, con datos ficticios. Cada respuesta deja una traza con su identificador.</p></main>
 <script>
-async function preguntar(){const r=document.getElementById('r');r.textContent='Pensando… (el modelo corre en CPU, puede tardar ~1 min)';
-const res=await fetch('preguntar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:document.getElementById('q').value})});
-const j=await res.json();r.innerHTML='<p>'+(j.respuesta||'(sin respuesta)')+'</p><pre>tools usadas: '+(j.tools_usadas||[]).join(', ')+'\\nid de traza: '+j.id_traza+'</pre>';}
-async function probar(u){const a=document.getElementById('a');a.textContent='Probando…';const j=await (await fetch('probar-acceso?url='+encodeURIComponent(u))).json();
-a.innerHTML='<p class="'+(j.permitido?'ok':'no')+'">'+(j.permitido?'Permitido':'Bloqueado')+' · HTTP '+j.codigo_http+'</p><pre>'+u+'\\n'+(j.permitido?'El token trae el scope de este MCP.':j.detalle)+'</pre>';}
+{
+const SUG=['¿Qué productos tienen?','¿Qué tarjeta no cobra cuota de manejo?','¿Qué CDT tiene la tasa más alta?','¿Qué necesito para un crédito de vehículo?','¿Qué seguros ofrecen?'];
+const chat=document.getElementById('chat'),q=document.getElementById('q'),b=document.getElementById('b');
+const sug=document.getElementById('sug');
+for(const s of SUG){const x=document.createElement('button');x.type='button';x.textContent=s;x.onclick=()=>{q.value=s;enviar();};sug.appendChild(x);}
+function burbuja(cls,texto){const v=document.getElementById('vacio');if(v)v.remove();const d=document.createElement('div');d.className='msg '+cls;d.textContent=texto;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+async function enviar(){const t=q.value.trim();if(!t)return;q.value='';burbuja('yo',t);b.disabled=true;
+const d=burbuja('el pensando','Consultando productos…');
+try{const r=await fetch('preguntar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:t})});const j=await r.json();
+d.className='msg el';d.textContent=(j.respuesta||'No encontré información para esa pregunta.').replace(/\\*\\*/g,'');
+const m=document.createElement('div');m.className='meta';
+for(const u of (j.tools_usadas||[])){const s=document.createElement('span');s.className='tag';s.textContent=u;m.appendChild(s);}
+const id=document.createElement('span');id.textContent='traza '+String(j.id_traza||'').slice(0,8);m.appendChild(id);d.appendChild(m);}
+catch(e){d.className='msg el';d.textContent='No pude obtener respuesta. Intenta de nuevo.';}
+b.disabled=false;q.focus();chat.scrollTop=chat.scrollHeight;}
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();enviar();});
+fetch('agent-card').then(r=>r.json()).then(c=>{const ch=document.getElementById('chips');ch.textContent='';
+const items=['Identidad: '+c.name,'Permiso: '+(c.scopes||[]).map(s=>s.split('/').pop()).join(', '),'Modelo: '+c.modelo];
+for(const i of items){const s=document.createElement('span');s.className='chip';s.textContent=i;ch.appendChild(s);}}).catch(()=>{});
+}
 </script></body></html>"""
 
 
@@ -110,7 +159,7 @@ def inicio():
 @app.get("/agent-card")
 def agent_card():
     """Tarjeta del agente al estilo A2A: quién es y qué piezas usa."""
-    return {"name": AGENTE, "description": "Responde consultas de productos y radica PQR de clientes",
+    return {"name": AGENTE, "description": "Responde consultas sobre el portafolio de productos del banco",
             "mcps": list(MCPS), "scopes": SCOPES.split(), "modelo": os.getenv("LLM_MODEL")}
 
 
@@ -132,22 +181,3 @@ async def preguntar(p: Pregunta):
     respuesta = resultado["messages"][-1].content
     traza("respuesta", id=id_traza, tools=usadas)
     return {"id_traza": id_traza, "respuesta": respuesta, "tools_usadas": usadas}
-
-
-# MCPs del namespace contra los que se puede probar el acceso (lista cerrada: el endpoint es público).
-MCPS_PROBABLES = {"http://consulta-productos-smcp/mcp", "http://cartera-smcp/mcp"}
-
-
-@app.get("/probar-acceso")
-def probar_acceso(url: str):
-    """Intenta abrir sesión con un MCP usando la identidad del agente; muestra si el harness lo deja pasar."""
-    if url not in MCPS_PROBABLES:
-        return {"url": url, "codigo_http": 400, "permitido": False, "detalle": "MCP no reconocido"}
-    token = obtener_token()
-    cuerpo = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-              "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": AGENTE, "version": "0.1"}}}
-    r = httpx.post(url, json=cuerpo, timeout=15, headers={
-        "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream"})
-    permitido = r.status_code < 400
-    traza("acceso_mcp", url=url, codigo=r.status_code, permitido=permitido)
-    return {"url": url, "codigo_http": r.status_code, "permitido": permitido, "detalle": r.text[:200]}
