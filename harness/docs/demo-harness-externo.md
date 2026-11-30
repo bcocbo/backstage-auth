@@ -11,7 +11,9 @@
 | 3. Clima | 8082 | MCP de clima | Por el MCP de clima |
 | 4. Internet | 8083 | Ningún MCP | Directo desde su código |
 
-**Consola del harness en Kaizen:** menú **Harness** (`/harness-consola`). Mientras se aprueban los PRs, por port-forward en el puerto 8090.
+**Consola del harness en Kaizen:** menú **Harness**, https://apps.pocarqnube.com/harness-consola (pide sesión de Kaizen). Respaldo local: http://localhost:8090.
+
+**Abrir los agentes de una vez:** cargar las credenciales de AWS y correr `harness/docs/abrir-demo.ps1` (se reconecta solo si un agente se reinicia; si vencen las credenciales, cargar nuevas y volver a correrlo).
 
 ## Abrir los agentes y la consola
 
