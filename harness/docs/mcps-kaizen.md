@@ -13,6 +13,15 @@ Desde el 26-nov `harness-poc` está cerrado por defecto con Istio (`harness/gate
 - La tabla de abajo es la verificación del 9-nov, antes del cambio. Hoy los reales responden "falta el scope" hasta que existan los scopes `consumo-mcps/plataforma-*` en Cognito. `performance-tests` pedirá aprobación humana, porque ninguna de sus tools está marcada como de lectura.
 - `mcp-simulador` solo acepta al gateway y todavía no tiene uno: hoy nadie puede llamar a los 31 simulados.
 
+Verificación del 30-nov, con el token del agente `atencion-prueba_aiagent`:
+
+| Llamada | Resultado |
+|---|---|
+| Los 5 reales por su gateway, con token | `tools/list` responde; `tools/call` lo niega OPA: "El token no trae el scope consumo-mcps/plataforma-…" |
+| Un gateway sin token | 403 de Istio |
+| Un MCP real directo, sin gateway | 403 de Istio |
+| `mcp-simulador` | 403 de Istio (sin gateway) |
+
 ## Cómo quedó
 
 | Pieza | Qué es |
