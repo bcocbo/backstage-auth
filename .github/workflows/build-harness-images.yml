@@ -1,0 +1,49 @@
+# Construye las imágenes base del harness de la PoC (harness/imagenes/*) y las sube al ECR.
+# Solo contienen librerías públicas: el código de agentes y MCPs se monta aparte desde ConfigMaps.
+name: Build harness images
+
+on:
+  push:
+    branches: [harness-poc]
+    paths:
+      - 'harness/imagenes/**'
+      - '.github/workflows/build-harness-images.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        imagen: [agente, mcp-python, decision]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::226633502530:role/GitHubActionsECRRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: harness/imagenes/${{ matrix.imagen }}
+          push: true
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/harness-poc/${{ matrix.imagen }}:v1
+            ${{ steps.ecr.outputs.registry }}/harness-poc/${{ matrix.imagen }}:${{ github.sha }}
