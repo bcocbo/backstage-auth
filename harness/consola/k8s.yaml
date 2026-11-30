@@ -15,7 +15,7 @@ rules:
     verbs: [get, patch]
   - apiGroups: [networking.istio.io]
     resources: [sidecars]
-    verbs: [get, create, delete]
+    verbs: [get, list, create, delete]
   - apiGroups: [""]
     resources: [pods, pods/log]
     verbs: [get, list]

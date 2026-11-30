@@ -5,111 +5,88 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Consola del harness externo</title>
 <style>
-:root{--azul:#0b3a66;--fondo:#f2f5f9;--tinta:#14202e;--suave:#5a6778;--borde:#dbe3ec;--verde:#127a4a;--verde2:#e3f1ea;--rojo:#b42318;--rojo2:#fdecea;--ambar:#8a5a00;--ambar2:#fff4dc}
+:root{--azul:#0b3a66;--fondo:#f2f5f9;--tinta:#14202e;--suave:#5a6778;--borde:#dbe3ec;--verde:#127a4a;--verde2:#e3f1ea;--rojo:#b42318;--rojo2:#fdecea;--ambar:#8a5a00;--ambar2:#fff4dc;--gris:#f6f8fb}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--tinta);background:var(--fondo)}
 header{background:var(--azul);color:#fff;padding:22px 20px}
-.cont{max-width:1100px;margin:0 auto}
+.cont{max-width:1200px;margin:0 auto}
 h1{margin:0;font-size:24px}
-header p{margin:6px 0 0;opacity:.85;max-width:70ch}
-main{max-width:1100px;margin:20px auto;padding:0 16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+header p{margin:6px 0 0;opacity:.85}
+main{max-width:1200px;margin:20px auto;padding:0 16px;display:grid;gap:16px;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 .card{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:18px}
 .card h2{margin:0 0 4px;font-size:17px}
-.card .sub{color:var(--suave);font-size:13px;margin:0 0 14px}
+.sub{color:var(--suave);font-size:13px;margin:0 0 12px}
 .ancho{grid-column:1/-1}
-.interruptor{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.estado{font-size:26px;font-weight:700}
-.estado.ok{color:var(--verde)}.estado.no{color:var(--rojo)}
-.capas{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.pill{border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600}
-.pill.ok{background:var(--verde2);color:var(--verde)}.pill.no{background:var(--rojo2);color:var(--rojo)}.pill.amb{background:var(--ambar2);color:var(--ambar)}
-button{font:inherit;font-weight:600;border-radius:10px;min-height:42px;padding:0 16px;cursor:pointer;border:1px solid var(--borde);background:#fff;color:var(--tinta)}
-button.peligro{background:var(--rojo);border-color:var(--rojo);color:#fff}
-button.bien{background:var(--verde);border-color:var(--verde);color:#fff}
-button:disabled{opacity:.5;cursor:wait}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--borde);vertical-align:top}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--borde);vertical-align:middle}
 th{font-size:12px;color:var(--suave);font-weight:600}
-td small{color:var(--suave)}
-input[type=text]{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--borde);border-radius:8px;width:100%}
-.ev td:first-child{white-space:nowrap}
-.vacio{color:var(--suave);font-size:14px}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+tr.net{background:var(--gris)}
+small{color:var(--suave)}
+.pill{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.ok{background:var(--verde2);color:var(--verde)}.no{background:var(--rojo2);color:var(--rojo)}.amb{background:var(--ambar2);color:var(--ambar)}
+.sw{position:relative;width:42px;height:24px;border-radius:12px;border:0;background:#c3ccd6;cursor:pointer}
+.sw.on{background:var(--verde)}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on::after{left:21px}
+.grp{display:inline-flex;border:1px solid var(--borde);border-radius:8px;overflow:hidden}
+.grp button{font:inherit;font-size:13px;border:0;border-right:1px solid var(--borde);background:#fff;padding:6px 10px;cursor:pointer}
+.grp button:last-child{border-right:0}
+.grp button.sel{background:var(--azul);color:#fff}.grp button.sel.bq{background:var(--rojo)}
+.agentes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:14px}
+.lista button{display:block;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.lista button.sel{border-left:4px solid var(--azul);background:#eef4fb}
+.lista small{display:block}
+button:disabled{opacity:.5;cursor:wait}
+@media(max-width:900px){main,.agentes{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
-<header><div class="cont">
-<h1>Consola del harness externo</h1>
-<p>Reglas de la organización para todos los agentes. Se aplican sin tocar el código ni la configuración de ningún agente.</p>
-</div></header>
+<header><div class="cont"><h1>Consola del harness externo</h1>
+<p>Reglas de la organización y de cada agente. Se aplican sin tocar el código ni la configuración de ningún agente.</p></div></header>
 <main>
-<section class="card ancho">
-  <h2>Uso de internet en la organización</h2>
-  <p class="sub">Bloquea en dos capas a la vez: el gateway de MCPs (OPA) niega los MCPs que salen a internet, y la red (Istio) corta la salida directa de los agentes.</p>
-  <div class="interruptor">
-    <div><div id="estado" class="estado">…</div><div class="capas" id="capas"></div></div>
-    <button id="boton" type="button">…</button>
-  </div>
+<section class="card">
+  <h2>Controles de la organización</h2>
+  <p class="sub">Aplican a todos los agentes, salvo que un agente tenga su propio control.</p>
+  <table><thead><tr><th>Recurso</th><th>Estado</th><th>Habilitado</th></tr></thead><tbody id="org"></tbody></table>
 </section>
 <section class="card">
-  <h2>Excepciones aprobadas</h2>
-  <p class="sub">Con internet bloqueado, solo el agente con excepción puede usar ese MCP. La excepción es por agente y por MCP.</p>
-  <table><thead><tr><th>Agente</th><th>MCP</th><th>Excepción</th></tr></thead><tbody id="exc"></tbody></table>
-</section>
-<section class="card">
-  <h2>Agentes bajo el harness</h2>
-  <p class="sub">Identidad de cada agente. Lo que puede usar lo deciden su identidad y las reglas, no su código.</p>
-  <table><thead><tr><th>Agente</th><th>Identidad</th></tr></thead><tbody id="agentes"></tbody></table>
+  <h2>Agentes</h2>
+  <p class="sub">Heredar sigue la regla de la organización. Permitir y Bloquear aplican solo a ese agente y ganan sobre la organización. Permitir no reemplaza su identidad: necesita el permiso del MCP en Cognito.</p>
+  <div class="agentes"><div class="lista" id="lista"></div><div id="detalle"></div></div>
 </section>
 <section class="card ancho">
   <h2>Evidencia: últimas decisiones de la plataforma</h2>
-  <p class="sub">Cada llamada de un agente a un MCP queda decidida y registrada. Se actualiza sola cada 5 segundos.</p>
-  <table class="ev"><thead><tr><th>Resultado</th><th>Agente</th><th>MCP · herramienta</th><th>Motivo</th></tr></thead><tbody id="ev"></tbody></table>
+  <p class="sub">Cada llamada de un agente a un MCP y cada cambio de reglas queda registrado. Se actualiza cada 5 segundos.</p>
+  <table><thead><tr><th>Resultado</th><th>Agente</th><th>MCP · herramienta</th><th>Motivo</th></tr></thead><tbody id="ev"></tbody></table>
 </section>
 </main>
 <script>
 {
 const $=id=>document.getElementById(id);
-let est=null;
-const td=(t,cls)=>{const c=document.createElement('td');if(cls)c.className=cls;if(t instanceof Node)c.appendChild(t);else c.textContent=t;return c;};
-const pill=(t,cls)=>{const s=document.createElement('span');s.className='pill '+cls;s.textContent=t;return s;};
+let est=null, elegido=null, ocupado=false;
+const el=(tag,attrs,...hijos)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='on')e.onclick=v;else if(k==='cls')e.className=v;else e.setAttribute(k,v);}for(const h of hijos){if(h==null)continue;e.appendChild(h instanceof Node?h:document.createTextNode(h));}return e;};
+const pill=(t,c)=>el('span',{cls:'pill '+c},t);
 async function api(ruta,cuerpo){const r=await fetch(ruta,cuerpo?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cuerpo)}:{});if(!r.ok)throw new Error(await r.text());return r.json();}
-function pintar(e){est=e;
-  const bloq=e.internet==='bloqueado';
-  $('estado').textContent=bloq?'Bloqueado':'Permitido';$('estado').className='estado '+(bloq?'no':'ok');
-  const cap=$('capas');cap.textContent='';
-  cap.appendChild(pill('OPA (MCPs): '+(bloq?'bloquea MCPs con internet':'permite'),bloq?'no':'ok'));
-  cap.appendChild(pill('Red (Istio): '+(e.red_bloqueada?'salida cortada':'salida abierta'),e.red_bloqueada?'no':'ok'));
-  if(bloq&&e.excepciones.length)cap.appendChild(pill(e.excepciones.length+' excepción(es) activa(s)','amb'));
-  const b=$('boton');b.disabled=false;b.className=bloq?'bien':'peligro';b.textContent=bloq?'Permitir internet':'Bloquear internet';
-  const nombres={};for(const a of e.agentes)if(a.client_id)nombres[a.client_id]=a.titulo||a.nombre;
-  const exc=$('exc');exc.textContent='';
-  const mcpsNet=e.mcps.filter(m=>m.usa_internet);
-  for(const a of e.agentes.filter(a=>a.client_id))for(const m of mcpsNet){
-    const tr=document.createElement('tr');const tiene=e.excepciones.find(x=>x.agente===a.client_id&&x.mcp===m.nombre);
-    tr.appendChild(td(a.titulo||a.nombre));tr.appendChild(td(m.nombre));
-    const c=document.createElement('div');
-    if(tiene){const p=document.createElement('div');p.appendChild(pill('Aprobada','ok'));const s=document.createElement('small');s.textContent=' '+(tiene.motivo||'');p.appendChild(s);c.appendChild(p);
-      const q=document.createElement('button');q.type='button';q.textContent='Retirar';q.style.marginTop='6px';q.onclick=()=>excepcion(a.client_id,m.nombre,'quitar','');c.appendChild(q);}
-    else{const i=document.createElement('input');i.type='text';i.placeholder='Justificación';const q=document.createElement('button');q.type='button';q.textContent='Aprobar';q.style.marginTop='6px';
-      q.onclick=()=>excepcion(a.client_id,m.nombre,'agregar',i.value||'Aprobada por la plataforma');c.appendChild(i);c.appendChild(q);}
-    tr.appendChild(td(c));exc.appendChild(tr);}
-  const ag=$('agentes');ag.textContent='';
-  for(const a of e.agentes){const tr=document.createElement('tr');const n=document.createElement('div');n.textContent=a.titulo||a.nombre;const s=document.createElement('small');s.textContent=a.nombre;n.appendChild(document.createElement('br'));n.appendChild(s);
-    tr.appendChild(td(n));tr.appendChild(td(a.client_id?('Cognito · '+a.client_id):(a.nota||'Sin MCPs')));ag.appendChild(tr);}
-}
-async function cargar(){try{pintar(await api('api/estado'));}catch(e){$('estado').textContent='Sin conexión';}}
-async function excepcion(agente,mcp,accion,motivo){try{pintar(await api('api/excepciones',{agente,mcp,accion,motivo}));evidencia();}catch(e){alert(e.message);}}
-$('boton').onclick=async()=>{if(!est)return;const b=$('boton');b.disabled=true;b.textContent='Aplicando…';
-  try{pintar(await api('api/internet',{estado:est.internet==='bloqueado'?'permitido':'bloqueado'}));evidencia();}catch(e){b.disabled=false;b.textContent='Error, reintentar';}};
+async function cambiar(ruta,cuerpo){if(ocupado)return;ocupado=true;try{pintar(await api(ruta,cuerpo));evidencia();}catch(e){alert(e.message);}ocupado=false;}
+function sw(on,fn){return el('button',{cls:'sw'+(on?' on':''),type:'button','aria-pressed':String(on),on:fn});}
+function nombre(t,sub){return el('div',{},t,sub?el('br'):null,sub?el('small',{},sub):null);}
+function selector(agente,recurso,valor){const g=el('div',{cls:'grp'});for(const v of['heredar','permitir','bloquear']){g.appendChild(el('button',{type:'button',cls:(valor===v?'sel':'')+(valor===v&&v==='bloquear'?' bq':''),on:()=>cambiar('api/agentes/'+agente,{recurso,valor:v})},v[0].toUpperCase()+v.slice(1)));}return g;}
+function efectivo(ok,motivo){return el('div',{},pill(ok?'Permitido':'Bloqueado',ok?'ok':'no'),' ',el('small',{},motivo));}
+function pintar(e){est=e;if(!elegido&&e.agentes.length)elegido=e.agentes[0].nombre;
+  const org=$('org');org.textContent='';const net=e.internet==='permitido';
+  org.appendChild(el('tr',{cls:'net'},el('td',{},nombre('🌐 Internet','MCPs que salen a internet y salida directa de los agentes')),el('td',{},pill(net?'Permitido':'Bloqueado',net?'ok':'no')),el('td',{},sw(net,()=>cambiar('api/internet',{estado:net?'bloqueado':'permitido'})))));
+  for(const m of e.mcps){const on=m.estado==='habilitado';org.appendChild(el('tr',{},el('td',{},nombre(m.nombre,m.usa_internet?'sale a internet':null)),el('td',{},pill(on?'Habilitado':'Bloqueado',on?'ok':'no')),el('td',{},sw(on,()=>cambiar('api/mcps',{mcp:m.nombre,estado:on?'bloqueado':'habilitado'})))));}
+  const lista=$('lista');lista.textContent='';
+  for(const a of e.agentes){const b=a.mcps.filter(m=>!m.permitido).length+(a.internet.permitido?0:1);lista.appendChild(el('button',{type:'button',cls:a.nombre===elegido?'sel':'',on:()=>{elegido=a.nombre;pintar(est);}},a.titulo,el('small',{},b?b+' recurso(s) bloqueado(s)':'Todo permitido')));}
+  const a=e.agentes.find(x=>x.nombre===elegido);const d=$('detalle');d.textContent='';if(!a)return;
+  d.appendChild(el('h3',{style:'margin:0'},a.titulo));d.appendChild(el('small',{},a.nombre+' · '+(a.client_id?'Cognito '+a.client_id:'sin MCPs: sale a internet desde su código')));
+  const t=el('table',{style:'margin-top:10px'},el('thead',{},el('tr',{},el('th',{},'Recurso'),el('th',{},'Control del agente'),el('th',{},'Resultado'))));const tb=el('tbody');t.appendChild(tb);
+  tb.appendChild(el('tr',{cls:'net'},el('td',{},nombre('🌐 Internet',a.internet.red_cortada?'red: salida cortada':'red: salida abierta')),el('td',{},selector(a.nombre,'internet',a.internet.control)),el('td',{},efectivo(a.internet.permitido,a.internet.motivo))));
+  for(const m of a.mcps)tb.appendChild(el('tr',{},el('td',{},nombre(m.nombre,m.usa_internet?'sale a internet':null)),el('td',{},selector(a.nombre,m.nombre,m.control)),el('td',{},efectivo(m.permitido,m.motivo))));
+  d.appendChild(t);}
 async function evidencia(){try{const d=await api('api/decisiones');const ev=$('ev');ev.textContent='';
-  if(!d.length){const tr=document.createElement('tr');tr.appendChild(td('Sin decisiones todavía','vacio'));ev.appendChild(tr);return;}
-  for(const x of d){const tr=document.createElement('tr');
-    if(x.cambio){tr.appendChild(td(pill('Cambio de reglas','amb')));tr.appendChild(td('Plataforma'));tr.appendChild(td('—'));
-      tr.appendChild(td('Internet: '+x.internet+' · excepciones: '+((x.excepciones||[]).length)));}
-    else{const ok=x.resultado==='allow';tr.appendChild(td(pill(ok?'Permitido':(x.resultado==='approval'?'Espera aprobación':'Negado'),ok?'ok':(x.resultado==='approval'?'amb':'no'))));
-      tr.appendChild(td(x.agente||'sin identidad'));tr.appendChild(td((x.mcp||'')+' · '+(x.tool||'')));tr.appendChild(td((x.motivos||[]).join('; ')||'Cumple las reglas'));}
-    ev.appendChild(tr);}}catch(e){}}
+  for(const x of d){if(x.cambio)ev.appendChild(el('tr',{},el('td',{},pill('Cambio de reglas','amb')),el('td',{},'Plataforma'),el('td',{},'—'),el('td',{},x.detalle||'')));
+    else{const r=x.resultado==='allow'?['Permitido','ok']:x.resultado==='approval'?['Espera aprobación','amb']:['Negado','no'];ev.appendChild(el('tr',{},el('td',{},pill(r[0],r[1])),el('td',{},x.agente||'sin identidad'),el('td',{},(x.mcp||'')+' · '+(x.tool||'')),el('td',{},(x.motivos||[]).join('; ')||'Cumple las reglas')));}}}catch(e){}}
+async function cargar(){try{pintar(await api('api/estado'));}catch(e){}}
 cargar();evidencia();setInterval(evidencia,5000);setInterval(cargar,15000);
 }
 </script>

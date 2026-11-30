@@ -4,42 +4,62 @@
 #   scopes: scopes del token
 #   mcp: nombre del MCP destino
 #   tool, args: la tool pedida y sus argumentos
-# Salida: decision = {resultado: allow | approval | deny, motivos: [...], version}
-# Los datos (MCPs, scopes, tools de lectura, valores prohibidos, suspendidos) viven en data.json.
+# Salida: decision = {resultado: allow | approval | deny, motivos: [...], version, agente_nombre}
+#
+# Datos (data.json, los cambia la consola del harness en Kaizen):
+#   internet: "permitido" | "bloqueado"            regla de la organización para los MCPs que salen a internet
+#   suspendidos.mcps: [mcp]                         MCPs bloqueados para toda la organización
+#   agentes: {nombre: {client_id, ...}}             agentes bajo el harness
+#   control_agentes: {nombre: {internet, mcps: {mcp: valor}}}
+#       valor "heredar" (sigue la regla de la organización), "permitir" o "bloquear".
+#       Lo definido en el agente gana sobre la regla de la organización, en los dos sentidos.
+#       "permitir" no reemplaza la identidad: el token igual debe traer el scope del MCP.
 package harness.gateway
 
 import rego.v1
 
 mcp := data.gateway.mcps[input.mcp]
 
-# Nombre legible del agente (data.gateway.agentes); si no está registrado, su client_id.
+# Nombre del agente según su client_id; si no está registrado, el client_id.
 default nombre_agente := "sin identidad"
 
 nombre_agente := n if {
-	n := data.gateway.agentes[input.agente].nombre
+	some n, a in data.gateway.agentes
+	a.client_id == input.agente
 } else := input.agente if {
 	input.agente
 }
 
+control := object.get(object.get(data.gateway, "control_agentes", {}), nombre_agente, {})
+
+control_mcp := object.get(object.get(control, "mcps", {}), input.mcp, "heredar")
+
+control_internet := object.get(control, "internet", "heredar")
+
+# Internet para este agente: lo que diga el agente; si hereda, la regla de la organización.
+internet_bloqueado_para_agente if control_internet == "bloquear"
+
+internet_bloqueado_para_agente if {
+	control_internet == "heredar"
+	data.gateway.internet == "bloqueado"
+}
+
 niega contains "Sin identidad: la llamada no trae token de Cognito" if not input.agente
 
-# Regla de la organización: internet bloqueado. Un MCP que sale a internet solo lo puede usar un agente
-# con excepción aprobada para ese MCP (data.gateway.excepciones_internet).
-niega contains sprintf("Internet bloqueado por la organización: %s sale a internet y %s no tiene excepción aprobada", [input.mcp, nombre_agente]) if {
-	data.gateway.internet == "bloqueado"
+niega contains sprintf("La plataforma bloqueó %s para %s", [input.mcp, nombre_agente]) if control_mcp == "bloquear"
+
+niega contains sprintf("MCP bloqueado por la organización: %s", [input.mcp]) if {
+	input.mcp in data.gateway.suspendidos.mcps
+	control_mcp != "permitir"
+}
+
+niega contains sprintf("Internet bloqueado para %s: %s sale a internet", [nombre_agente, input.mcp]) if {
 	mcp.usa_internet
-	not tiene_excepcion_internet
+	internet_bloqueado_para_agente
+	control_mcp != "permitir"
 }
 
-tiene_excepcion_internet if {
-	some e in data.gateway.excepciones_internet
-	e.agente == input.agente
-	e.mcp == input.mcp
-}
-
-niega contains sprintf("Agente suspendido: %s", [input.agente]) if input.agente in data.gateway.suspendidos.agentes
-
-niega contains sprintf("MCP suspendido: %s", [input.mcp]) if input.mcp in data.gateway.suspendidos.mcps
+niega contains sprintf("Agente suspendido: %s", [nombre_agente]) if input.agente in data.gateway.suspendidos.agentes
 
 niega contains sprintf("MCP desconocido para el harness: %s", [input.mcp]) if not data.gateway.mcps[input.mcp]
 

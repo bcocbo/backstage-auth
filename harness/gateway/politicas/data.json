@@ -1,13 +1,14 @@
 {
   "gateway": {
-    "version": "2026-11-30.2",
+    "version": "2026-11-30.3",
     "internet": "permitido",
-    "excepciones_internet": [],
     "agentes": {
-      "6cfftfkfmj145ge0f4e4c0le48": { "nombre": "atencion-prueba_aiagent", "titulo": "Agente de productos" },
-      "14e1iaafi7r3a1htu1e8qctgf": { "nombre": "inventario-aws_aiagent", "titulo": "Agente de inventario AWS" },
-      "2ncin491orvsk2nl2njm6na902": { "nombre": "clima-prueba_aiagent", "titulo": "Agente de clima" }
+      "atencion-prueba_aiagent": { "titulo": "Agente de productos", "client_id": "6cfftfkfmj145ge0f4e4c0le48", "app": "atencion-prueba-aiagent", "mcps": ["consulta-productos-smcp", "clima-smcp"], "internet_directo": false },
+      "inventario-aws_aiagent": { "titulo": "Agente de inventario AWS", "client_id": "14e1iaafi7r3a1htu1e8qctgf", "app": "inventario-aws-aiagent", "mcps": ["inventario-aws-smcp", "kubernetes-smcp", "clima-smcp"], "internet_directo": false },
+      "clima-prueba_aiagent": { "titulo": "Agente de clima", "client_id": "2ncin491orvsk2nl2njm6na902", "app": "clima-prueba-aiagent", "mcps": ["clima-smcp"], "internet_directo": false },
+      "internet-prueba_aiagent": { "titulo": "Agente con internet", "client_id": null, "app": "internet-prueba-aiagent", "mcps": [], "internet_directo": true }
     },
+    "control_agentes": {},
     "suspendidos": { "agentes": [], "mcps": [] },
     "mcps": {
       "clima-smcp": {

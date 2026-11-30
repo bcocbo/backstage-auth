@@ -61,16 +61,54 @@ test_clima_con_internet_bloqueado_se_niega if {
 	contains(m, "Internet bloqueado")
 }
 
-test_clima_con_excepcion_pasa_aunque_internet_este_bloqueado if {
+test_agente_con_mcp_permitido_pasa_aunque_internet_este_bloqueado if {
 	gateway.decision.resultado == "allow" with input as clima
 		with data.gateway.internet as "bloqueado"
-		with data.gateway.excepciones_internet as [{"agente": "cliente-agente-prueba", "mcp": "clima-smcp"}]
+		with data.gateway.control_agentes as {"cliente-agente-prueba": {"mcps": {"clima-smcp": "permitir"}}}
 }
 
-test_excepcion_de_otro_agente_no_sirve if {
+test_agente_con_internet_permitido_pasa_aunque_la_organizacion_lo_bloquee if {
+	gateway.decision.resultado == "allow" with input as clima
+		with data.gateway.internet as "bloqueado"
+		with data.gateway.control_agentes as {"cliente-agente-prueba": {"internet": "permitir"}}
+}
+
+test_permiso_de_otro_agente_no_sirve if {
 	gateway.decision.resultado == "deny" with input as clima
 		with data.gateway.internet as "bloqueado"
-		with data.gateway.excepciones_internet as [{"agente": "otro-agente", "mcp": "clima-smcp"}]
+		with data.gateway.control_agentes as {"otro-agente": {"internet": "permitir"}}
+}
+
+test_agente_con_internet_bloqueado_se_niega_aunque_la_organizacion_lo_permita if {
+	gateway.decision.resultado == "deny" with input as clima
+		with data.gateway.internet as "permitido"
+		with data.gateway.control_agentes as {"cliente-agente-prueba": {"internet": "bloquear"}}
+}
+
+test_mcp_bloqueado_por_la_organizacion_se_niega if {
+	d := gateway.decision with input as base with data.gateway.suspendidos.mcps as ["consulta-productos-smcp"]
+	d.resultado == "deny"
+	some m in d.motivos
+	contains(m, "bloqueado por la organización")
+}
+
+test_mcp_bloqueado_por_la_organizacion_pasa_si_el_agente_lo_tiene_permitido if {
+	gateway.decision.resultado == "allow" with input as base
+		with data.gateway.suspendidos.mcps as ["consulta-productos-smcp"]
+		with data.gateway.control_agentes as {"cliente-agente-prueba": {"mcps": {"consulta-productos-smcp": "permitir"}}}
+}
+
+test_mcp_bloqueado_solo_para_el_agente_se_niega if {
+	d := gateway.decision with input as base
+		with data.gateway.control_agentes as {"cliente-agente-prueba": {"mcps": {"consulta-productos-smcp": "bloquear"}}}
+	d.resultado == "deny"
+	some m in d.motivos
+	contains(m, "La plataforma bloqueó")
+}
+
+test_permitir_no_reemplaza_la_identidad if {
+	gateway.decision.resultado == "deny" with input as object.union(clima, {"scopes": []})
+		with data.gateway.control_agentes as {"cliente-agente-prueba": {"mcps": {"clima-smcp": "permitir"}}}
 }
 
 test_mcp_sin_internet_no_le_afecta_el_bloqueo if {

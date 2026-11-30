@@ -79,6 +79,11 @@ class Aprobador(BaseHTTPRequestHandler):
         self.wfile.write(datos)
 
     def do_POST(self):
+        if self.path == "/control/nota":
+            # Evidencia legible de cada cambio de reglas hecho desde la consola.
+            nota = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            print(json.dumps({"traza": "cambio_reglas", "detalle": nota.get("detalle")}, ensure_ascii=False), flush=True)
+            return self._responder(200, {"ok": True})
         huella = self.path.rsplit("/", 1)[-1]
         aprobadas.add(huella)
         print(json.dumps({"traza": "aprobacion", "hash": huella}), flush=True)
@@ -97,9 +102,6 @@ class Aprobador(BaseHTTPRequestHandler):
         req = urllib.request.Request("http://localhost:8181/v1/data/gateway", json.dumps(nuevos).encode(),
                                      {"Content-Type": "application/json"}, method="PUT")
         urllib.request.urlopen(req, timeout=2)
-        print(json.dumps({"traza": "cambio_reglas", "internet": nuevos.get("internet"),
-                          "excepciones_internet": nuevos.get("excepciones_internet"), "version": nuevos.get("version")},
-                         ensure_ascii=False), flush=True)
         self._responder(200, {"ok": True})
 
     def log_message(self, *args):

@@ -1,40 +1,37 @@
 """Consola de la plataforma (harness externo) para la PoC. Se muestra dentro de Kaizen (Backstage).
 
 Controla, sin tocar ningún agente:
-- El interruptor de internet de la organización, en las dos capas a la vez:
-  * OPA (gateway de MCPs): los MCPs marcados usa_internet se niegan, salvo excepción por agente y MCP.
-  * Red (Istio): un Sidecar con REGISTRY_ONLY corta la salida directa a internet de todos los agentes
-    (pods con la etiqueta harness.poc/tipo=agent); solo queda abierto Cognito, para la identidad.
-- Las excepciones aprobadas (agente + MCP), con su justificación.
-Muestra la evidencia: las últimas decisiones del gateway (log de mcp-decision).
+- Controles de la organización: cada MCP habilitado o bloqueado, e internet permitido o bloqueado.
+- Control por agente: para cada MCP que usa el agente y para internet, "heredar" (sigue la regla de la
+  organización), "permitir" o "bloquear". Lo del agente gana sobre la regla de la organización.
+Cómo se aplica:
+- OPA (gateway de MCPs) decide cada llamada a un MCP con esas reglas (harness/gateway/politicas).
+- Red (Istio): a cada agente con internet bloqueado se le pone un Sidecar con REGISTRY_ONLY, que corta su salida
+  directa a internet (solo queda Cognito, para su identidad). Así se controla también al agente que sale a
+  internet desde su propio código, sin MCPs.
+Muestra la evidencia: las últimas decisiones del gateway y los cambios de reglas (log de mcp-decision).
 Los cambios en OPA se aplican en vivo y se guardan en el ConfigMap de las reglas, para que sobrevivan reinicios.
 """
 import copy
 import datetime
 import json
 import os
-import ssl
 import time
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 NS = os.getenv("NAMESPACE", "harness-poc")
 DECISION = os.getenv("DECISION_URL", "http://mcp-decision.harness-poc.svc.cluster.local:8080")
 K8S = "https://kubernetes.default.svc"
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
-SIDECAR = "bloqueo-internet-agentes"
-
-# Agentes sin identidad en OPA (no usan MCPs): se muestran igual en la consola.
-AGENTES_SIN_MCP = [{"nombre": "internet-prueba_aiagent", "titulo": "Agente con internet", "client_id": None,
-                    "nota": "Sale a internet desde su código, sin MCPs: lo controla la red"}]
+PREFIJO_SIDECAR = "salida-internet-"
+VALORES = ("heredar", "permitir", "bloquear")
 
 app = FastAPI(title="Consola harness externo")
 TOKEN = os.getenv("CONSOLA_TOKEN", "")
-
-
 KAIZEN_USERINFO = os.getenv("KAIZEN_USERINFO", "http://backstage-auth.backstage-auth.svc.cluster.local:7007/api/auth/v1/userinfo")
 _sesiones: dict = {}  # token de usuario -> vence (cache corto para no validar en cada llamada)
 
@@ -64,7 +61,6 @@ async def solo_kaizen(request, call_next):
         via_port_forward = request.client and request.client.host in ("127.0.0.1", "::1")
         desde_kaizen = request.headers.get("x-consola-token") == TOKEN and await sesion_valida(request.headers.get("authorization", ""))
         if not (via_port_forward or desde_kaizen):
-            from fastapi.responses import JSONResponse
             return JSONResponse({"error": "no autorizado: inicia sesión en Kaizen"}, status_code=401)
     return await call_next(request)
 
@@ -80,38 +76,82 @@ def leer_reglas() -> dict:
 
 def guardar_reglas(datos: dict) -> None:
     datos["version"] = datetime.datetime.now().strftime("%Y-%m-%d.%H%M%S")
-    r = httpx.put(f"{DECISION}/control/datos", json=datos, timeout=5)
-    r.raise_for_status()
+    httpx.put(f"{DECISION}/control/datos", json=datos, timeout=5).raise_for_status()
     texto = json.dumps({"gateway": datos}, ensure_ascii=False, indent=2)
     with k8s() as c:
         c.patch(f"/api/v1/namespaces/{NS}/configmaps/mcp-gateway-politicas", json={"data": {"data.json": texto}},
                 headers={"Content-Type": "application/merge-patch+json"}).raise_for_status()
+    sincronizar_red(datos)
 
 
-def red_bloqueada() -> bool:
-    with k8s() as c:
-        return c.get(f"/apis/networking.istio.io/v1/namespaces/{NS}/sidecars/{SIDECAR}").status_code == 200
+# ---------- Lo efectivo para cada agente (mismo criterio que politica.rego, sin el scope del token) ----------
+def control_de(reglas: dict, agente: str) -> dict:
+    c = (reglas.get("control_agentes") or {}).get(agente) or {}
+    return {"internet": c.get("internet", "heredar"), "mcps": dict(c.get("mcps") or {})}
 
 
-def bloquear_red(bloquear: bool) -> None:
+def internet_efectivo(reglas: dict, agente: str) -> tuple[bool, str]:
+    c = control_de(reglas, agente)["internet"]
+    if c == "permitir":
+        return True, "permitido en el agente"
+    if c == "bloquear":
+        return False, "bloqueado en el agente"
+    if reglas.get("internet") == "bloqueado":
+        return False, "bloqueado por la organización"
+    return True, "permitido por la organización"
+
+
+def mcp_efectivo(reglas: dict, agente: str, mcp: str) -> tuple[bool, str]:
+    c = control_de(reglas, agente)["mcps"].get(mcp, "heredar")
+    if c == "bloquear":
+        return False, "bloqueado en el agente"
+    if c == "permitir":
+        return True, "permitido en el agente"
+    if mcp in (reglas.get("suspendidos") or {}).get("mcps", []):
+        return False, "MCP bloqueado por la organización"
+    if (reglas.get("mcps", {}).get(mcp) or {}).get("usa_internet"):
+        ok, motivo = internet_efectivo(reglas, agente)
+        if not ok:
+            return False, f"sale a internet: {motivo}"
+    return True, "habilitado"
+
+
+# ---------- Red (Istio): un Sidecar REGISTRY_ONLY por agente con internet bloqueado ----------
+def sincronizar_red(reglas: dict) -> None:
     with k8s() as c:
         url = f"/apis/networking.istio.io/v1/namespaces/{NS}/sidecars"
-        if bloquear:
-            cuerpo = {"apiVersion": "networking.istio.io/v1", "kind": "Sidecar",
-                      "metadata": {"name": SIDECAR, "namespace": NS, "labels": {"harness.poc/control": "consola"}},
-                      "spec": {"workloadSelector": {"labels": {"harness.poc/tipo": "agent"}},
-                               "outboundTrafficPolicy": {"mode": "REGISTRY_ONLY"},
-                               "egress": [{"hosts": ["./*", "istio-system/*"]}]}}
-            r = c.post(url, json=cuerpo)
-            if r.status_code not in (200, 201, 409):
-                r.raise_for_status()
-        else:
-            r = c.delete(f"{url}/{SIDECAR}")
+        existentes = {s["metadata"]["name"] for s in c.get(url, params={"labelSelector": "harness.poc/control=consola"}).json().get("items", [])}
+        deseados = set()
+        for nombre, a in (reglas.get("agentes") or {}).items():
+            if not a.get("app"):
+                continue
+            ok, _ = internet_efectivo(reglas, nombre)
+            if ok:
+                continue
+            nombre_sc = PREFIJO_SIDECAR + a["app"]
+            deseados.add(nombre_sc)
+            if nombre_sc not in existentes:
+                cuerpo = {"apiVersion": "networking.istio.io/v1", "kind": "Sidecar",
+                          "metadata": {"name": nombre_sc, "namespace": NS, "labels": {"harness.poc/control": "consola"}},
+                          "spec": {"workloadSelector": {"labels": {"app": a["app"]}},
+                                   "outboundTrafficPolicy": {"mode": "REGISTRY_ONLY"},
+                                   "egress": [{"hosts": ["./*", "istio-system/*"]}]}}
+                r = c.post(url, json=cuerpo)
+                if r.status_code not in (200, 201, 409):
+                    r.raise_for_status()
+        for sobra in existentes - deseados:
+            r = c.delete(f"{url}/{sobra}")
             if r.status_code not in (200, 202, 404):
                 r.raise_for_status()
 
 
-def decisiones(limite: int = 25) -> list:
+def salida_cortada() -> set:
+    with k8s() as c:
+        url = f"/apis/networking.istio.io/v1/namespaces/{NS}/sidecars"
+        return {s["metadata"]["name"] for s in c.get(url, params={"labelSelector": "harness.poc/control=consola"}).json().get("items", [])}
+
+
+def decisiones(limite: int = 30) -> list:
     with k8s() as c:
         pods = c.get(f"/api/v1/namespaces/{NS}/pods", params={"labelSelector": "app=mcp-decision"}).json()["items"]
         lineas = []
@@ -127,10 +167,9 @@ def decisiones(limite: int = 25) -> list:
             continue
         if d.get("traza") == "decision_gateway":
             salida.append({"agente": d.get("agente_nombre") or d.get("agente"), "mcp": d.get("mcp"), "tool": d.get("tool"),
-                           "resultado": d.get("resultado"), "motivos": d.get("motivos", []), "version": d.get("version")})
+                           "resultado": d.get("resultado"), "motivos": d.get("motivos", [])})
         elif d.get("traza") == "cambio_reglas":
-            salida.append({"cambio": True, "internet": d.get("internet"), "excepciones": d.get("excepciones_internet"),
-                           "version": d.get("version")})
+            salida.append({"cambio": True, "detalle": d.get("detalle") or f"Internet: {d.get('internet')}"})
     return salida[-limite:][::-1]
 
 
@@ -142,11 +181,33 @@ def health():
 @app.get("/api/estado")
 def estado():
     reglas = leer_reglas()
-    agentes = [{"client_id": cid, **a} for cid, a in reglas.get("agentes", {}).items()] + AGENTES_SIN_MCP
-    mcps = [{"nombre": n, "scope": m["scope"], "usa_internet": bool(m.get("usa_internet"))} for n, m in reglas["mcps"].items()]
-    return {"internet": reglas.get("internet", "permitido"), "red_bloqueada": red_bloqueada(),
-            "excepciones": reglas.get("excepciones_internet", []), "agentes": agentes, "mcps": mcps,
-            "version": reglas.get("version")}
+    cortadas = salida_cortada()
+    suspendidos = set((reglas.get("suspendidos") or {}).get("mcps", []))
+    mcps = [{"nombre": n, "scope": m["scope"], "usa_internet": bool(m.get("usa_internet")),
+             "estado": "bloqueado" if n in suspendidos else "habilitado"} for n, m in sorted(reglas["mcps"].items())]
+    agentes = []
+    for nombre, a in (reglas.get("agentes") or {}).items():
+        ctrl = control_de(reglas, nombre)
+        ok_net, motivo_net = internet_efectivo(reglas, nombre)
+        agentes.append({
+            "nombre": nombre, "titulo": a.get("titulo", nombre), "client_id": a.get("client_id"),
+            "internet_directo": bool(a.get("internet_directo")),
+            "internet": {"control": ctrl["internet"], "permitido": ok_net, "motivo": motivo_net,
+                         "red_cortada": (PREFIJO_SIDECAR + a.get("app", "")) in cortadas},
+            "mcps": [{"nombre": m, "control": ctrl["mcps"].get(m, "heredar"),
+                      "usa_internet": bool((reglas["mcps"].get(m) or {}).get("usa_internet")),
+                      "permitido": mcp_efectivo(reglas, nombre, m)[0], "motivo": mcp_efectivo(reglas, nombre, m)[1]}
+                     for m in a.get("mcps", [])],
+        })
+    return {"internet": reglas.get("internet", "permitido"), "mcps": mcps, "agentes": agentes, "version": reglas.get("version"),
+            # Compatibilidad con la página anterior de Kaizen mientras se publica la nueva.
+            "excepciones": [], "red_bloqueada": bool(cortadas)}
+
+
+def aplicar(reglas: dict, detalle: str) -> dict:
+    guardar_reglas(reglas)
+    httpx.post(f"{DECISION}/control/nota", json={"detalle": detalle}, timeout=5)
+    return estado()
 
 
 class Internet(BaseModel):
@@ -159,28 +220,53 @@ def cambiar_internet(p: Internet):
         raise HTTPException(400, "estado debe ser permitido o bloqueado")
     reglas = copy.deepcopy(leer_reglas())
     reglas["internet"] = p.estado
-    guardar_reglas(reglas)
-    bloquear_red(p.estado == "bloqueado")
-    return estado()
+    return aplicar(reglas, f"Organización: internet {p.estado}")
 
 
-class Excepcion(BaseModel):
-    agente: str  # client_id
+class Mcp(BaseModel):
     mcp: str
-    accion: str  # agregar | quitar
-    motivo: str = ""
+    estado: str  # habilitado | bloqueado
 
 
-@app.post("/api/excepciones")
-def cambiar_excepcion(p: Excepcion):
+@app.post("/api/mcps")
+def cambiar_mcp(p: Mcp):
     reglas = copy.deepcopy(leer_reglas())
-    actuales = [e for e in reglas.get("excepciones_internet", []) if not (e["agente"] == p.agente and e["mcp"] == p.mcp)]
-    if p.accion == "agregar":
-        actuales.append({"agente": p.agente, "mcp": p.mcp, "motivo": p.motivo,
-                         "aprobada": datetime.datetime.now().isoformat(timespec="seconds")})
-    reglas["excepciones_internet"] = actuales
-    guardar_reglas(reglas)
-    return estado()
+    if p.mcp not in reglas["mcps"] or p.estado not in ("habilitado", "bloqueado"):
+        raise HTTPException(400, "MCP o estado no válido")
+    susp = reglas.setdefault("suspendidos", {"agentes": [], "mcps": []})
+    actuales = [m for m in susp.get("mcps", []) if m != p.mcp]
+    if p.estado == "bloqueado":
+        actuales.append(p.mcp)
+    susp["mcps"] = actuales
+    return aplicar(reglas, f"Organización: MCP {p.mcp} {p.estado}")
+
+
+class ControlAgente(BaseModel):
+    recurso: str  # "internet" o el nombre de un MCP
+    valor: str    # heredar | permitir | bloquear
+
+
+@app.post("/api/agentes/{agente}")
+def cambiar_agente(agente: str, p: ControlAgente):
+    reglas = copy.deepcopy(leer_reglas())
+    if agente not in (reglas.get("agentes") or {}) or p.valor not in VALORES:
+        raise HTTPException(400, "agente o valor no válido")
+    ctrl = reglas.setdefault("control_agentes", {}).setdefault(agente, {})
+    if p.recurso == "internet":
+        if p.valor == "heredar":
+            ctrl.pop("internet", None)
+        else:
+            ctrl["internet"] = p.valor
+    else:
+        if p.recurso not in reglas["mcps"]:
+            raise HTTPException(400, "MCP no válido")
+        mcps = ctrl.setdefault("mcps", {})
+        if p.valor == "heredar":
+            mcps.pop(p.recurso, None)
+        else:
+            mcps[p.recurso] = p.valor
+    titulo = reglas["agentes"][agente].get("titulo", agente)
+    return aplicar(reglas, f"{titulo}: {p.recurso} → {p.valor}")
 
 
 @app.get("/api/decisiones")
