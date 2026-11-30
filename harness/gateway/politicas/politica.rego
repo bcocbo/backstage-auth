@@ -12,7 +12,30 @@ import rego.v1
 
 mcp := data.gateway.mcps[input.mcp]
 
+# Nombre legible del agente (data.gateway.agentes); si no está registrado, su client_id.
+default nombre_agente := "sin identidad"
+
+nombre_agente := n if {
+	n := data.gateway.agentes[input.agente].nombre
+} else := input.agente if {
+	input.agente
+}
+
 niega contains "Sin identidad: la llamada no trae token de Cognito" if not input.agente
+
+# Regla de la organización: internet bloqueado. Un MCP que sale a internet solo lo puede usar un agente
+# con excepción aprobada para ese MCP (data.gateway.excepciones_internet).
+niega contains sprintf("Internet bloqueado por la organización: %s sale a internet y %s no tiene excepción aprobada", [input.mcp, nombre_agente]) if {
+	data.gateway.internet == "bloqueado"
+	mcp.usa_internet
+	not tiene_excepcion_internet
+}
+
+tiene_excepcion_internet if {
+	some e in data.gateway.excepciones_internet
+	e.agente == input.agente
+	e.mcp == input.mcp
+}
 
 niega contains sprintf("Agente suspendido: %s", [input.agente]) if input.agente in data.gateway.suspendidos.agentes
 
@@ -54,4 +77,5 @@ decision := {
 	"resultado": resultado,
 	"motivos": motivos,
 	"version": data.gateway.version,
+	"agente_nombre": nombre_agente,
 }

@@ -66,6 +66,7 @@ INSTRUCCIONES = (
     "Para productos del portafolio (cuentas, tarjetas, créditos, CDT, fondos, seguros) usa buscar_producto, con el tipo o nombre "
     "(por ejemplo texto='tarjeta', 'credito', 'cdt') o con texto='todos' si la pregunta es general, y detalle_producto con el código "
     "cuando pidan condiciones, beneficios o requisitos. "
+    "Para el clima de Medellín usa clima_medellin. "
     "Si una herramienta responde que la plataforma la bloqueó, dilo tal cual al usuario con el motivo y no insistas. "
     "Responde en español, breve y claro. Escribe las tasas como porcentaje efectivo anual y los valores en pesos."
 )
@@ -74,10 +75,11 @@ INSTRUCCIONES = (
 def _motivo(e: Exception) -> str:
     """Texto legible del rechazo del gateway (OPA) o de Istio."""
     texto = str(e)
-    for marca in ("El token no trae", "Sin identidad", "Agente suspendido", "MCP suspendido", "Argumento prohibido", "Tool prohibida", "requiere aprobación"):
-        i = texto.find(marca)
-        if i >= 0:
-            return texto[i:].split('"')[0].split("\n")[0].strip()
+    i = texto.find("negado:")
+    if i >= 0:
+        return texto[i + len("negado:"):].split('"')[0].splitlines()[0].strip()
+    if "RBAC: access denied" in texto or "403" in texto:
+        return "La red de la plataforma (Istio) rechazó la llamada"
     return texto[:240]
 
 

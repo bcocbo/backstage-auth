@@ -1,0 +1,103 @@
+# Consola de la plataforma (harness externo). La usa Kaizen (Backstage) por su proxy.
+# Permisos mínimos: leer/cambiar solo el ConfigMap de reglas, crear/borrar solo el Sidecar de bloqueo de internet,
+# leer los logs del servicio de decisión. Habla con mcp-decision:8080 para cambiar OPA en vivo.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: harness-consola, namespace: harness-poc }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: harness-consola, namespace: harness-poc }
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [mcp-gateway-politicas]
+    verbs: [get, patch]
+  - apiGroups: [networking.istio.io]
+    resources: [sidecars]
+    verbs: [get, create, delete]
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: harness-consola, namespace: harness-poc }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: harness-consola }
+subjects: [{ kind: ServiceAccount, name: harness-consola, namespace: harness-poc }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: harness-consola, namespace: harness-poc, labels: { app: harness-consola } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: harness-consola } }
+  template:
+    metadata:
+      labels: { app: harness-consola }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      serviceAccountName: harness-consola
+      containers:
+        - name: consola
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/agente:v1
+          command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
+          ports: [{ containerPort: 8080 }]
+          env:
+            # Token compartido con el proxy de Kaizen (Backstage). Secret creado fuera del repo.
+            - { name: CONSOLA_TOKEN, valueFrom: { secretKeyRef: { name: harness-consola-token, key: token } } }
+          readinessProbe: { httpGet: { path: /health, port: 8080 }, periodSeconds: 10 }
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { cpu: 300m, memory: 256Mi } }
+          volumeMounts: [{ name: codigo, mountPath: /app }]
+      volumes:
+        - name: codigo
+          configMap: { name: harness-consola-codigo }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: harness-consola, namespace: harness-poc }
+spec:
+  selector: { app: harness-consola }
+  ports: [{ name: http, port: 80, targetPort: 8080 }]
+---
+# Backstage (Kaizen) no está en la malla de Istio: la consola acepta tráfico sin mTLS solo en su puerto,
+# y su API exige el token compartido que agrega el proxy de Kaizen (cabecera x-consola-token).
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: harness-consola-desde-kaizen, namespace: harness-poc }
+spec:
+  selector: { matchLabels: { app: harness-consola } }
+  mtls: { mode: STRICT }
+  portLevelMtls:
+    "8080": { mode: PERMISSIVE }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: harness-consola-desde-kaizen, namespace: harness-poc }
+spec:
+  selector: { matchLabels: { app: harness-consola } }
+  action: ALLOW
+  rules:
+    - to: [{ operation: { ports: ["8080"] } }]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: decision-control-desde-consola, namespace: harness-poc }
+spec:
+  selector: { matchLabels: { app: mcp-decision } }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/harness-poc/sa/harness-consola"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
+---
+# La salida a Cognito queda registrada para que los agentes puedan pedir su identidad aunque internet esté bloqueado.
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata: { name: cognito-identidad, namespace: harness-poc }
+spec:
+  hosts: [harness-poc-q8vsdpfbg.auth.us-east-1.amazoncognito.com]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports: [{ number: 443, name: https, protocol: TLS }]
+  exportTo: ["."]

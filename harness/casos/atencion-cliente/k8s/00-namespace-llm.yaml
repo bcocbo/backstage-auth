@@ -28,6 +28,12 @@ spec:
         app: llm-gateway-poc
         pod: llm-gateway-poc
     spec:
+      # Corre en el nodo con GPU (harness/gpu/): respuestas en segundos en vez de minutos.
+      # La política de Kyverno solo fuerza el nodepool spot si el pod no pide otro.
+      nodeSelector:
+        karpenter.sh/nodepool: gpu-harness-poc
+      tolerations:
+        - { key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }
       containers:
         - name: ollama
           image: ollama/ollama:0.12.6
@@ -47,8 +53,9 @@ spec:
               cpu: "2"
               memory: 6Gi
             limits:
-              cpu: "6"
+              cpu: "4"
               memory: 8Gi
+              nvidia.com/gpu: 1
           volumeMounts:
             - name: modelos
               mountPath: /root/.ollama

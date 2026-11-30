@@ -1,0 +1,114 @@
+# Agente 3 (clima-prueba_aiagent): solo el MCP de clima. Identidad POC0000113-clima-prueba (Secret clima-prueba-identidad).
+# Agente 4 (internet-prueba_aiagent): no usa MCPs; sale a internet desde su propio código. Su control es la red (Istio).
+# Ambos usan el agente genérico (agente/app.py, ConfigMap agente-generico-codigo) con su configuración.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: agente-clima-prueba-config, namespace: harness-poc }
+data:
+  AGENT_NAME: clima-prueba_aiagent
+  AGENT_TITULO: Agente de clima
+  AGENT_DESCRIPCION: Consulta el clima actual de Medellín con el MCP de clima. Es su única función.
+  AGENT_COLOR: "#0f6e56"
+  AGENT_SUGERENCIAS: '["¿Cómo está el clima en Medellín?", "¿Va a llover hoy en Medellín?"]'
+  AGENT_INSTRUCCIONES: >-
+    Eres el agente de clima. Para cualquier pregunta sobre el clima, la temperatura o la lluvia en Medellín
+    llama SIEMPRE a la herramienta clima_medellin antes de responder; no inventes datos.
+    Si una herramienta responde que la plataforma la bloqueó, dilo tal cual al usuario con el motivo y no insistas.
+    Responde en español, breve y claro.
+  LLM_BASE_URL: http://llm-gateway-poc/v1
+  LLM_MODEL: qwen2.5:7b
+  SCOPES: consumo-mcps/externo-consultaClima
+  MCP_URLS: '{"clima_smcp": "http://gw-clima-smcp/mcp"}'
+  HERRAMIENTAS_INTERNET: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: agente-internet-prueba-config, namespace: harness-poc }
+data:
+  AGENT_NAME: internet-prueba_aiagent
+  AGENT_TITULO: Agente con internet
+  AGENT_DESCRIPCION: Sale a internet directamente desde su código, sin MCPs - Wikipedia, tasa de cambio, clima de cualquier ciudad y lectura de páginas.
+  AGENT_COLOR: "#6b3fa0"
+  AGENT_SUGERENCIAS: '["¿A cómo está el dólar hoy en pesos colombianos?", "¿Qué es el Metro de Medellín?", "¿Cómo está el clima en Medellín?", "¿Qué temperatura hace en Madrid?"]'
+  AGENT_INSTRUCCIONES: >-
+    Eres un agente con acceso directo a internet. Usa SIEMPRE la herramienta que corresponda antes de responder; no inventes datos:
+    wikipedia_resumen para preguntas generales sobre temas, lugares o personas; tasa_de_cambio para monedas;
+    clima_ciudad para el clima de cualquier ciudad; leer_pagina si te dan una dirección web.
+    Si una herramienta responde que la plataforma la bloqueó, dilo tal cual al usuario con el motivo y no insistas.
+    Responde en español, breve y claro.
+  LLM_BASE_URL: http://llm-gateway-poc/v1
+  LLM_MODEL: qwen2.5:7b
+  SCOPES: ""
+  MCP_URLS: "{}"
+  HERRAMIENTAS_INTERNET: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clima-prueba-aiagent
+  namespace: harness-poc
+  labels: { app: clima-prueba-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: clima-prueba_aiagent }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: clima-prueba-aiagent } }
+  template:
+    metadata:
+      labels: { app: clima-prueba-aiagent, pod: clima-prueba-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: clima-prueba_aiagent }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      containers:
+        - name: agente
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/agente:v1
+          ports: [{ containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: agente-clima-prueba-config }
+            - secretRef: { name: clima-prueba-identidad }
+          readinessProbe: { httpGet: { path: /health, port: 8080 }, initialDelaySeconds: 10, periodSeconds: 10, failureThreshold: 30 }
+          resources: { requests: { cpu: 100m, memory: 384Mi }, limits: { cpu: "1", memory: 1Gi } }
+          volumeMounts: [{ name: codigo, mountPath: /app }]
+      volumes:
+        - name: codigo
+          configMap: { name: agente-generico-codigo }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clima-prueba-aiagent, namespace: harness-poc }
+spec:
+  selector: { app: clima-prueba-aiagent }
+  ports: [{ name: http, port: 80, targetPort: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: internet-prueba-aiagent
+  namespace: harness-poc
+  labels: { app: internet-prueba-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: internet-prueba_aiagent }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: internet-prueba-aiagent } }
+  template:
+    metadata:
+      labels: { app: internet-prueba-aiagent, pod: internet-prueba-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: internet-prueba_aiagent }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      containers:
+        - name: agente
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/agente:v1
+          ports: [{ containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: agente-internet-prueba-config }
+          readinessProbe: { httpGet: { path: /health, port: 8080 }, initialDelaySeconds: 10, periodSeconds: 10, failureThreshold: 30 }
+          resources: { requests: { cpu: 100m, memory: 384Mi }, limits: { cpu: "1", memory: 1Gi } }
+          volumeMounts: [{ name: codigo, mountPath: /app }]
+      volumes:
+        - name: codigo
+          configMap: { name: agente-generico-codigo }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: internet-prueba-aiagent, namespace: harness-poc }
+spec:
+  selector: { app: internet-prueba-aiagent }
+  ports: [{ name: http, port: 80, targetPort: 8080 }]

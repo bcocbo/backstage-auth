@@ -67,12 +67,43 @@ class Servicio(rpc.ExtMcpServicer):
 
 
 class Aprobador(BaseHTTPRequestHandler):
-    # POST /aprobar/<hash>. El puerto 8080 no lo abre ninguna AuthorizationPolicy: solo con kubectl port-forward.
+    # Puerto 8080: solo lo abre la AuthorizationPolicy de la consola de la plataforma (y kubectl port-forward).
+    # POST /aprobar/<hash>: aprobación humana de un solo uso.
+    # GET /control/datos: datos actuales de las reglas (data.gateway en OPA).
+    # PUT /control/datos: reemplaza data.gateway en OPA, en vivo (lo usa la consola en Kaizen).
+    def _responder(self, codigo, cuerpo):
+        datos = json.dumps(cuerpo, ensure_ascii=False).encode()
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(datos)
+
     def do_POST(self):
         huella = self.path.rsplit("/", 1)[-1]
         aprobadas.add(huella)
         print(json.dumps({"traza": "aprobacion", "hash": huella}), flush=True)
         self.send_response(200); self.end_headers(); self.wfile.write(b"aprobada\n")
+
+    def do_GET(self):
+        if self.path != "/control/datos":
+            return self._responder(404, {"error": "no existe"})
+        datos = json.load(urllib.request.urlopen("http://localhost:8181/v1/data/gateway", timeout=2))["result"]
+        self._responder(200, datos)
+
+    def do_PUT(self):
+        if self.path != "/control/datos":
+            return self._responder(404, {"error": "no existe"})
+        nuevos = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        req = urllib.request.Request("http://localhost:8181/v1/data/gateway", json.dumps(nuevos).encode(),
+                                     {"Content-Type": "application/json"}, method="PUT")
+        urllib.request.urlopen(req, timeout=2)
+        print(json.dumps({"traza": "cambio_reglas", "internet": nuevos.get("internet"),
+                          "excepciones_internet": nuevos.get("excepciones_internet"), "version": nuevos.get("version")},
+                         ensure_ascii=False), flush=True)
+        self._responder(200, {"ok": True})
+
+    def log_message(self, *args):
+        pass
 
 
 s = grpc.server(concurrent.futures.ThreadPoolExecutor(8))

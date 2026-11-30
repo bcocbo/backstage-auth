@@ -1,0 +1,140 @@
+# Agentes y MCPs que corren de verdad en harness-poc para la demo del harness externo.
+# Cada agente tiene identidad propia (Cognito); lo que puede usar lo deciden su identidad, el gateway de MCPs (OPA)
+# y la red (Istio), controlados desde la consola del harness en Kaizen (/harness-consola).
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: atencion-prueba_aiagent
+  title: Agente de productos
+  description: "EN VIVO. Consulta el portafolio de productos (18 productos de prueba) y el clima de Medellín."
+  tags: [agent, pro-code, en-vivo, harness-externo]
+  labels:
+    harness.poc/tipo-agente: pro-code
+    harness.poc/estado: dentro-del-harness
+    harness.poc/codigo-app: POC0000111
+spec:
+  type: agent
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc
+  dependsOn:
+    - resource:modelo-razonamiento-general
+    - component:consulta-productos-mcp-server
+    - component:clima-mcp-server
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: inventario-aws_aiagent
+  title: Agente de inventario AWS
+  description: "EN VIVO. Consulta recursos sencillos de la cuenta de AWS (EC2, S3, RDS, Lambda, VPC) y el clima de Medellín."
+  tags: [agent, pro-code, en-vivo, harness-externo]
+  labels:
+    harness.poc/tipo-agente: pro-code
+    harness.poc/estado: dentro-del-harness
+    harness.poc/codigo-app: POC0000112
+spec:
+  type: agent
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc
+  dependsOn:
+    - resource:modelo-razonamiento-general
+    - component:inventario-aws-mcp-server
+    - component:clima-mcp-server
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: clima-prueba_aiagent
+  title: Agente de clima
+  description: "EN VIVO. Su única función es consultar el clima de Medellín con el MCP de clima."
+  tags: [agent, pro-code, en-vivo, harness-externo]
+  labels:
+    harness.poc/tipo-agente: pro-code
+    harness.poc/estado: dentro-del-harness
+    harness.poc/codigo-app: POC0000113
+spec:
+  type: agent
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc
+  dependsOn:
+    - resource:modelo-razonamiento-general
+    - component:clima-mcp-server
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: internet-prueba_aiagent
+  title: Agente con internet
+  description: "EN VIVO. Sale a internet directamente desde su código, sin MCPs (Wikipedia, tasa de cambio, clima, páginas web). Lo controla la red."
+  tags: [agent, pro-code, en-vivo, harness-externo]
+  labels:
+    harness.poc/tipo-agente: pro-code
+    harness.poc/estado: dentro-del-harness
+    harness.poc/codigo-app: POC0000114
+spec:
+  type: agent
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc
+  dependsOn:
+    - resource:modelo-razonamiento-general
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: clima-mcp-server
+  title: Clima de Medellín
+  description: "EN VIVO. Una sola herramienta: el clima actual de Medellín (Open-Meteo). Sale a internet: con internet bloqueado, solo lo usan los agentes con excepción."
+  tags: [mcp, en-vivo, usa-internet]
+  annotations:
+    server-url: http://gw-clima-smcp.harness-poc.svc.cluster.local/mcp
+    mcp.io/server-type: streamable-http
+  labels:
+    harness.poc/origen: prueba
+    harness.poc/scope: externo-consultaClima
+spec:
+  type: mcp
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: inventario-aws-mcp-server
+  title: Inventario AWS
+  description: "EN VIVO. Lista recursos de la cuenta de AWS (EC2, S3, RDS, Lambda, VPC) con un rol de solo lectura. No ve el clúster."
+  tags: [mcp, en-vivo]
+  annotations:
+    server-url: http://gw-inventario-aws-smcp.harness-poc.svc.cluster.local/mcp
+    mcp.io/server-type: streamable-http
+  labels:
+    harness.poc/origen: prueba
+    harness.poc/scope: plataforma-inventarioAws
+spec:
+  type: mcp
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: consulta-productos-mcp-server
+  title: Consulta de productos (en vivo)
+  description: "EN VIVO. Busca en el portafolio de 18 productos de prueba."
+  tags: [mcp, en-vivo]
+  annotations:
+    server-url: http://gw-consulta-productos-smcp.harness-poc.svc.cluster.local/mcp
+    mcp.io/server-type: streamable-http
+  labels:
+    harness.poc/origen: prueba
+    harness.poc/scope: productos-consultaProductos
+spec:
+  type: mcp
+  lifecycle: experimental
+  owner: group:guests
+  system: harness-poc

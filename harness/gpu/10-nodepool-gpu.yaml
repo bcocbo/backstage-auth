@@ -1,0 +1,33 @@
+# Nodepool de Karpenter solo para el LLM de la PoC (harness-poc), con GPU NVIDIA T4 (g4dn.xlarge).
+# - Bajo demanda: un nodo spot podría desaparecer en plena demo.
+# - La marca (taint) nvidia.com/gpu hace que solo los pods que la toleran (el LLM) se ubiquen aquí.
+# - Límite de 8 vCPU: como máximo 2 nodos. Al quedar vacío, Karpenter lo apaga a los 5 minutos.
+# - EC2NodeClass "defaultspot": su alias al2023 trae la variante de AMI con drivers NVIDIA.
+# La política de Kyverno force-spot-nodepool-non-protected solo agrega nodepool=spot si el pod no pide otro:
+# el LLM pide explícitamente karpenter.sh/nodepool=gpu-harness-poc.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: gpu-harness-poc
+spec:
+  template:
+    metadata:
+      labels:
+        harness.poc/gpu: "true"
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: defaultspot
+      requirements:
+        - { key: kubernetes.io/arch, operator: In, values: [amd64] }
+        - { key: kubernetes.io/os, operator: In, values: [linux] }
+        - { key: karpenter.sh/capacity-type, operator: In, values: [on-demand] }
+        - { key: node.kubernetes.io/instance-type, operator: In, values: [g4dn.xlarge] }
+      taints:
+        - { key: nvidia.com/gpu, value: "true", effect: NoSchedule }
+  limits:
+    cpu: 8
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 5m

@@ -1,0 +1,12 @@
+# Expone el agente en atencion-prueba.pocarqnube.com por el gateway de Istio existente (*.pocarqnube.com).
+# Solo el agente queda público; los MCPs siguen internos y protegidos por scope.
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata: { name: atencion-prueba-aiagent, namespace: harness-poc }
+spec:
+  hosts: [atencion-prueba.pocarqnube.com]
+  gateways: [istio-system/nlb-gateway]
+  http:
+    - route:
+        - destination: { host: atencion-prueba-aiagent.harness-poc.svc.cluster.local, port: { number: 80 } }
+      timeout: 300s

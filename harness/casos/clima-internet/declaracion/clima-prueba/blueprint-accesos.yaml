@@ -1,0 +1,26 @@
+# Blueprint de identidad y accesos del agente, con la convención del Catálogo de MCPs de Kaizen:
+# un App Client por agente (<codigoApp>-<nombre>) y un scope por MCP (<dominio>-<nombreMcp>).
+apiVersion: harness.poc/v1alpha1
+kind: AccessBlueprint
+metadata:
+  name: clima-prueba_aiagent
+  owner: group:guests
+spec:
+  identidad:
+    modeloTransitorio:
+      userPool: consumo-mcps
+      appClient: POC0000113-clima-prueba
+    modeloDestino: service-principal
+  accesos:
+    - recurso: component:default/clima-mcp-server
+      scope: externo-consultaClima
+      scopeEnToken: consumo-mcps/externo-consultaClima
+      sensibilidad: baja
+      via: mcp-gateway
+      usaInternet: true             # sujeto a la regla de internet de la organización
+    - recurso: resource:default/modelo-razonamiento-general
+      via: llm-gateway
+  tools: todas
+  aprobacion:
+    estado: aprobado
+    aprueba: equipo dueño del MCP

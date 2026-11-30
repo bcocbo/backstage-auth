@@ -16,3 +16,4 @@ spec:
     - ./skills.yaml
     - ./bases-conocimiento.yaml
     - ./agentes.yaml
+    - ./agentes-harness-externo.yaml

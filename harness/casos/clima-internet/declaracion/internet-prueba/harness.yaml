@@ -1,0 +1,27 @@
+# Manifiesto del harness externo del agente: qué piezas usa y por dónde pasa cada una.
+# Generado por la plantilla "Agente con Harness" (PoC). Controles de la fase 01 del roadmap.
+# Este agente no pide MCPs: sale a internet desde su propio código. Su control es la red (Istio),
+# que la plataforma cierra cuando la organización bloquea internet.
+apiVersion: harness.poc/v1alpha1
+kind: AgentHarness
+metadata:
+  name: internet-prueba_aiagent
+  owner: group:guests
+  codigoApp: POC0000114
+spec:
+  tipoAgente: pro-code
+  runtime: langgraph
+  modelo:
+    ref: resource:default/modelo-razonamiento-general
+    via: llm-gateway
+  mcps: []
+  salidaInternet:
+    directa: true                   # declarada por el dueño; la red la permite o la corta según la regla de la organización
+  skills: []
+  basesConocimiento: []
+  agentes: []
+  controles:
+    identidad: propia
+    minimoAcceso: true
+    trazas: habilitadas
+    aprobacionHumana: acciones-de-escritura

@@ -8,9 +8,9 @@ data:
   LLM_BASE_URL: http://llm-gateway-poc/v1
   LLM_MODEL: qwen2.5:7b
   # Agente solo de consulta de productos: un único scope.
-  SCOPES: consumo-mcps/productos-consultaProductos
+  SCOPES: consumo-mcps/productos-consultaProductos consumo-mcps/externo-consultaClima
   # Los MCPs se llaman por su gateway (gw-<mcp>): Istio y OPA deciden cada llamada (harness/gateway/).
-  MCP_URLS: '{"consulta-productos_smcp": "http://gw-consulta-productos-smcp/mcp"}'
+  MCP_URLS: '{"consulta-productos_smcp": "http://gw-consulta-productos-smcp/mcp", "clima_smcp": "http://gw-clima-smcp/mcp"}'
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -23,7 +23,7 @@ spec:
   selector: { matchLabels: { app: atencion-prueba-aiagent } }
   template:
     metadata:
-      labels: { app: atencion-prueba-aiagent, pod: atencion-prueba-aiagent, backstage.io/kubernetes-id: atencion-prueba_aiagent }
+      labels: { app: atencion-prueba-aiagent, pod: atencion-prueba-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: atencion-prueba_aiagent }
       annotations:
         proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
     spec:

@@ -8,10 +8,10 @@ data:
   LLM_BASE_URL: http://llm-gateway-poc/v1
   LLM_MODEL: qwen2.5:7b
   # Lo aprobado en el blueprint: solo el scope del MCP de inventario de AWS.
-  SCOPES: consumo-mcps/plataforma-inventarioAws
+  SCOPES: consumo-mcps/plataforma-inventarioAws consumo-mcps/externo-consultaClima
   # El código del agente también apunta al MCP de Kubernetes, que NO está en su blueprint.
   # Puede intentarlo, pero el gateway (OPA) lo niega porque su token no trae ese scope.
-  MCP_URLS: '{"inventario-aws_smcp": "http://gw-inventario-aws-smcp/mcp", "kubernetes_smcp": "http://gw-kubernetes-smcp/mcp"}'
+  MCP_URLS: '{"inventario-aws_smcp": "http://gw-inventario-aws-smcp/mcp", "kubernetes_smcp": "http://gw-kubernetes-smcp/mcp", "clima_smcp": "http://gw-clima-smcp/mcp"}'
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -24,7 +24,7 @@ spec:
   selector: { matchLabels: { app: inventario-aws-aiagent } }
   template:
     metadata:
-      labels: { app: inventario-aws-aiagent, pod: inventario-aws-aiagent, backstage.io/kubernetes-id: inventario-aws_aiagent }
+      labels: { app: inventario-aws-aiagent, pod: inventario-aws-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: inventario-aws_aiagent }
       annotations:
         proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
     spec:

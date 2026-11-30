@@ -47,3 +47,32 @@ test_agente_suspendido_se_niega if {
 	gateway.decision.resultado == "deny" with input as base
 		with data.gateway.suspendidos.agentes as ["cliente-agente-prueba"]
 }
+
+clima := object.union(base, {"mcp": "clima-smcp", "tool": "clima_medellin", "args": {}, "scopes": ["consumo-mcps/externo-consultaClima"]})
+
+test_clima_con_internet_permitido_pasa if {
+	gateway.decision.resultado == "allow" with input as clima with data.gateway.internet as "permitido"
+}
+
+test_clima_con_internet_bloqueado_se_niega if {
+	d := gateway.decision with input as clima with data.gateway.internet as "bloqueado"
+	d.resultado == "deny"
+	some m in d.motivos
+	contains(m, "Internet bloqueado")
+}
+
+test_clima_con_excepcion_pasa_aunque_internet_este_bloqueado if {
+	gateway.decision.resultado == "allow" with input as clima
+		with data.gateway.internet as "bloqueado"
+		with data.gateway.excepciones_internet as [{"agente": "cliente-agente-prueba", "mcp": "clima-smcp"}]
+}
+
+test_excepcion_de_otro_agente_no_sirve if {
+	gateway.decision.resultado == "deny" with input as clima
+		with data.gateway.internet as "bloqueado"
+		with data.gateway.excepciones_internet as [{"agente": "otro-agente", "mcp": "clima-smcp"}]
+}
+
+test_mcp_sin_internet_no_le_afecta_el_bloqueo if {
+	gateway.decision.resultado == "allow" with input as base with data.gateway.internet as "bloqueado"
+}
