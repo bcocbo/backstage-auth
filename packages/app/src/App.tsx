@@ -25,6 +25,7 @@ import { entityPage } from './components/catalog/EntityPage';
 import { searchPage } from './components/search/SearchPage';
 import { Root } from './components/Root';
 import { CatalogoIaPage } from './components/catalogoIa';
+import { HarnessConsolaPage } from './components/harnessConsola';
 import { temaCatalogoIa } from './theme';
 
 import {
@@ -105,6 +106,7 @@ const routes = (
   <FlatRoutes>
     <Route path="/" element={<Navigate to="catalog" />} />
     <Route path="/catalog" element={<CatalogoIaPage />} />
+    <Route path="/harness-consola" element={<HarnessConsolaPage />} />
     {/* El catálogo nativo sigue disponible: sus enlaces internos dependen de él. */}
     <Route path="/catalog-completo" element={<CatalogIndexPage />} />
     <Route

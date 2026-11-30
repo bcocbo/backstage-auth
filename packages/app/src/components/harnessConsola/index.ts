@@ -1,0 +1,1 @@
+export { HarnessConsolaPage } from './HarnessConsolaPage';

@@ -3,6 +3,7 @@ import { makeStyles } from '@material-ui/core';
 import AppsIcon from '@material-ui/icons/Apps';
 import LibraryBooks from '@material-ui/icons/LibraryBooks';
 import CreateComponentIcon from '@material-ui/icons/AddCircleOutline';
+import SecurityIcon from '@material-ui/icons/Security';
 import {
   Settings as SidebarSettings,
   UserSettingsSignInAvatar,
@@ -65,6 +66,7 @@ export const Root = ({ children }: PropsWithChildren<{}>) => (
         <SidebarItem icon={AppsIcon} to="catalog" text="Catalog" />
         <SidebarItem icon={LibraryBooks} to="docs" text="Docs" />
         <SidebarItem icon={CreateComponentIcon} to="create" text="Create..." />
+        <SidebarItem icon={SecurityIcon} to="harness-consola" text="Harness" />
         {/* End global nav */}
         <SidebarScrollWrapper>
           {/* Items in this group will be scrollable if they run out of space */}
