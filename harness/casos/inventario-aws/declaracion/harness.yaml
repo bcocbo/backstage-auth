@@ -1,0 +1,26 @@
+# Manifiesto del harness externo del agente: qué piezas usa y por dónde pasa cada una.
+# Generado por la plantilla "Agente con Harness" (PoC). Controles de la fase 01 del roadmap.
+apiVersion: harness.poc/v1alpha1
+kind: AgentHarness
+metadata:
+  name: inventario-aws_aiagent
+  owner: group:guests
+  codigoApp: POC0000112
+spec:
+  tipoAgente: pro-code
+  runtime: langgraph
+  modelo:
+    ref: resource:default/modelo-razonamiento-general
+    via: llm-gateway
+  mcps:
+    - ref: component:default/inventario-aws-mcp-server
+      scope: consumo-mcps/plataforma-inventarioAws
+      via: mcp-gateway
+  skills: []
+  basesConocimiento: []
+  agentes: []
+  controles:
+    identidad: propia               # ver blueprint-accesos.yaml
+    minimoAcceso: true              # solo los scopes de los MCPs elegidos
+    trazas: habilitadas
+    aprobacionHumana: acciones-de-escritura

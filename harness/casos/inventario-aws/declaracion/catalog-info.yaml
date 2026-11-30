@@ -1,0 +1,24 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: inventario-aws_aiagent
+  description: Consulta recursos sencillos desplegados en la cuenta de AWS (solo lectura)
+  tags: [agent, pro-code]
+  labels:
+    harness.poc/tipo-agente: pro-code
+    harness.poc/runtime: langgraph
+    harness.poc/estado: dentro-del-harness
+    harness.poc/codigo-app: POC0000112
+  annotations:
+    harness.poc/manifest: ./harness.yaml
+    harness.poc/blueprint-accesos: ./blueprint-accesos.yaml
+    backstage.io/kubernetes-id: inventario-aws_aiagent
+    backstage.io/kubernetes-namespace: harness-poc
+spec:
+  type: agent
+  lifecycle: development
+  owner: group:guests
+  system: harness-poc
+  dependsOn:
+    - resource:default/modelo-razonamiento-general
+    - component:default/inventario-aws-mcp-server

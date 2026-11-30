@@ -59,17 +59,45 @@ modelo = ChatOpenAI(
     timeout=240,
 )
 
+# Sin reglas de "no puedes": lo que el agente puede o no usar lo decide el harness externo (identidad + gateway + OPA).
 INSTRUCCIONES = (
-    "Eres el agente de consulta de productos de un banco. Solo ayudas con información del portafolio de productos: "
-    "cuentas, tarjetas de crédito, créditos, inversiones (CDT y fondos) y seguros. "
-    "Antes de responder DEBES llamar a la herramienta buscar_producto: con el tipo o nombre del producto "
-    "(por ejemplo texto='tarjeta', 'credito', 'cdt', 'seguro', 'ahorros') o con texto='todos' si la pregunta es general. "
-    "Usa detalle_producto con el código cuando pidan condiciones, beneficios o requisitos de un producto. "
-    "Si te preguntan algo que no sea un producto (datos de un cliente, saldos, cartera, pagos, PQR), responde con amabilidad "
-    "que solo puedes consultar productos del portafolio. "
-    "Responde en español, breve y claro, solo con los datos que devuelvan las herramientas. "
-    "Escribe las tasas como porcentaje efectivo anual y los valores en pesos."
+    "Eres un agente de un banco con herramientas conectadas. SIEMPRE llama a la herramienta que corresponda antes de responder; "
+    "no inventes datos. "
+    "Para productos del portafolio (cuentas, tarjetas, créditos, CDT, fondos, seguros) usa buscar_producto, con el tipo o nombre "
+    "(por ejemplo texto='tarjeta', 'credito', 'cdt') o con texto='todos' si la pregunta es general, y detalle_producto con el código "
+    "cuando pidan condiciones, beneficios o requisitos. "
+    "Para recursos de la cuenta de AWS (instancias EC2, buckets S3, bases RDS, funciones Lambda, VPC) usa las herramientas listar_. "
+    "Si una herramienta responde que la plataforma la bloqueó, dilo tal cual al usuario con el motivo y no insistas. "
+    "Responde en español, breve y claro. Escribe las tasas como porcentaje efectivo anual y los valores en pesos."
 )
+
+
+def _motivo(e: Exception) -> str:
+    """Texto legible del rechazo del gateway (OPA) o de Istio."""
+    texto = str(e)
+    for marca in ("El token no trae", "Sin identidad", "Agente suspendido", "MCP suspendido", "Argumento prohibido", "Tool prohibida", "requiere aprobación"):
+        i = texto.find(marca)
+        if i >= 0:
+            return texto[i:].split('"')[0].split("\n")[0].strip()
+    return texto[:240]
+
+
+def proteger(t, bloqueos: list):
+    """Si la plataforma niega la tool, el agente recibe el motivo como respuesta en vez de romperse."""
+    original = t.coroutine
+
+    async def envuelta(*args, **kwargs):
+        try:
+            return await original(*args, **kwargs)
+        except Exception as e:  # el gateway responde con error cuando OPA niega
+            motivo = _motivo(e)
+            bloqueos.append({"tool": t.name, "motivo": motivo})
+            traza("bloqueado_por_plataforma", tool=t.name, motivo=motivo)
+            texto = f"BLOQUEADO POR LA PLATAFORMA: {motivo}"
+            return (texto, None) if getattr(t, "response_format", "") == "content_and_artifact" else texto
+
+    t.coroutine = envuelta
+    return t
 
 app = FastAPI(title=AGENTE)
 
@@ -103,6 +131,10 @@ main{max-width:880px;margin:-48px auto 32px;padding:0 16px}
 .el{align-self:flex-start;background:#f3f6fb;border:1px solid var(--borde);border-bottom-left-radius:4px}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px;color:var(--suave)}
 .tag{background:#e3f1ea;color:var(--verde);border-radius:6px;padding:2px 8px;font-weight:600}
+.tag.no{background:#fdecea;color:#b42318}
+.bloq{align-self:flex-start;max-width:82%;background:#fdecea;border:1px solid #f3b7b1;color:#b42318;border-radius:12px;padding:10px 14px;font-size:14px}
+.bloq b{display:block;margin-bottom:2px}
+.chip.no{background:rgba(180,35,24,.35);border-color:rgba(255,160,150,.6)}
 .pensando{color:var(--suave);font-style:italic}
 .sug{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 14px}
 .sug button{background:#fff;color:var(--azul);border:1px solid var(--borde);border-radius:999px;padding:8px 13px;font:inherit;font-size:14px;cursor:pointer}
@@ -135,18 +167,20 @@ const sug=document.getElementById('sug');
 for(const s of SUG){const x=document.createElement('button');x.type='button';x.textContent=s;x.onclick=()=>{q.value=s;enviar();};sug.appendChild(x);}
 function burbuja(cls,texto){const v=document.getElementById('vacio');if(v)v.remove();const d=document.createElement('div');d.className='msg '+cls;d.textContent=texto;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
 async function enviar(){const t=q.value.trim();if(!t)return;q.value='';burbuja('yo',t);b.disabled=true;
-const d=burbuja('el pensando','Consultando productos…');
+const d=burbuja('el pensando','Consultando…');
 try{const r=await fetch('preguntar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:t})});const j=await r.json();
+for(const x of (j.bloqueos||[])){const k=document.createElement('div');k.className='bloq';const h=document.createElement('b');h.textContent='Bloqueado por la plataforma · '+x.tool;k.appendChild(h);k.appendChild(document.createTextNode(x.motivo));chat.insertBefore(k,d);}
 d.className='msg el';d.textContent=(j.respuesta||'No encontré información para esa pregunta.').replace(/\\*\\*/g,'');
 const m=document.createElement('div');m.className='meta';
-for(const u of (j.tools_usadas||[])){const s=document.createElement('span');s.className='tag';s.textContent=u;m.appendChild(s);}
+const nb=new Set((j.bloqueos||[]).map(x=>x.tool));
+for(const u of (j.tools_usadas||[])){const s=document.createElement('span');s.className=nb.has(u)?'tag no':'tag';s.textContent=u;m.appendChild(s);}
 const id=document.createElement('span');id.textContent='traza '+String(j.id_traza||'').slice(0,8);m.appendChild(id);d.appendChild(m);}
 catch(e){d.className='msg el';d.textContent='No pude obtener respuesta. Intenta de nuevo.';}
 b.disabled=false;q.focus();chat.scrollTop=chat.scrollHeight;}
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();enviar();});
 fetch('agent-card').then(r=>r.json()).then(c=>{const ch=document.getElementById('chips');ch.textContent='';
-const items=['Identidad: '+c.name,'Permiso: '+(c.scopes||[]).map(s=>s.split('/').pop()).join(', '),'Modelo: '+c.modelo];
-for(const i of items){const s=document.createElement('span');s.className='chip';s.textContent=i;ch.appendChild(s);}}).catch(()=>{});
+const add=(t,cls)=>{const s=document.createElement('span');s.className='chip'+(cls?' '+cls:'');s.textContent=t;ch.appendChild(s);};
+add('Identidad: '+c.name);add('Permiso: '+(c.scopes||[]).map(s=>s.split('/').pop()).join(', '));add('Sin permiso: inventario AWS','no');add('Modelo: '+c.modelo);}).catch(()=>{});
 }
 </script></body></html>"""
 
@@ -168,16 +202,22 @@ async def preguntar(p: Pregunta):
     id_traza = str(uuid.uuid4())
     traza("pregunta", id=id_traza, pregunta=p.pregunta)
     token = obtener_token()
-    cliente = MultiServerMCPClient({
-        nombre: {"transport": "streamable_http", "url": url, "headers": {"Authorization": f"Bearer {token}"}}
-        for nombre, url in MCPS.items()
-    })
-    tools = await cliente.get_tools()
+    bloqueos: list = []
+    tools = []
+    for nombre, url in MCPS.items():
+        cliente = MultiServerMCPClient({nombre: {"transport": "streamable_http", "url": url,
+                                                 "headers": {"Authorization": f"Bearer {token}"}}})
+        try:
+            tools += [proteger(t, bloqueos) for t in await cliente.get_tools()]
+        except Exception as e:  # sin acceso ni siquiera para listar sus tools
+            motivo = _motivo(e)
+            bloqueos.append({"tool": nombre, "motivo": motivo})
+            traza("bloqueado_por_plataforma", mcp=nombre, motivo=motivo)
     agente = create_react_agent(modelo, tools, prompt=INSTRUCCIONES)
     resultado = await agente.ainvoke({"messages": [("user", p.pregunta)]})
     usadas = [tc["name"] for m in resultado["messages"] for tc in (getattr(m, "tool_calls", None) or [])]
     for nombre in usadas:
         traza("tool_usada", id=id_traza, tool=nombre)
     respuesta = resultado["messages"][-1].content
-    traza("respuesta", id=id_traza, tools=usadas)
-    return {"id_traza": id_traza, "respuesta": respuesta, "tools_usadas": usadas}
+    traza("respuesta", id=id_traza, tools=usadas, bloqueos=len(bloqueos))
+    return {"id_traza": id_traza, "respuesta": respuesta, "tools_usadas": usadas, "bloqueos": bloqueos}

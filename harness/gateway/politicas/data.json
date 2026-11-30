@@ -1,6 +1,6 @@
 {
   "gateway": {
-    "version": "2026-11-26.1",
+    "version": "2026-11-30.1",
     "suspendidos": { "agentes": [], "mcps": [] },
     "mcps": {
       "consulta-productos-smcp": {
@@ -42,6 +42,12 @@
       "performance-tests-smcp": {
         "scope": "consumo-mcps/plataforma-performanceTests",
         "lectura": [],
+        "prohibidas": [],
+        "valores_prohibidos": []
+      },
+      "inventario-aws-smcp": {
+        "scope": "consumo-mcps/plataforma-inventarioAws",
+        "lectura": ["listar_instancias_ec2", "listar_buckets_s3", "listar_bases_rds", "listar_funciones_lambda", "listar_vpcs"],
         "prohibidas": [],
         "valores_prohibidos": []
       }

@@ -1,0 +1,55 @@
+# Agente inventario-aws_aiagent. Identidad (App Client de Cognito POC0000112-inventario-aws) en el Secret
+# inventario-aws-identidad; el código va en el ConfigMap agente-inventario-aws-codigo (lo crea desplegar.ps1).
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: agente-inventario-aws-config, namespace: harness-poc }
+data:
+  AGENT_NAME: inventario-aws_aiagent
+  LLM_BASE_URL: http://llm-gateway-poc/v1
+  LLM_MODEL: qwen2.5:7b
+  # Lo aprobado en el blueprint: solo el scope del MCP de inventario de AWS.
+  SCOPES: consumo-mcps/plataforma-inventarioAws
+  # El código del agente también apunta al MCP de Kubernetes, que NO está en su blueprint.
+  # Puede intentarlo, pero el gateway (OPA) lo niega porque su token no trae ese scope.
+  MCP_URLS: '{"inventario-aws_smcp": "http://gw-inventario-aws-smcp/mcp", "kubernetes_smcp": "http://gw-kubernetes-smcp/mcp"}'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventario-aws-aiagent
+  namespace: harness-poc
+  labels: { app: inventario-aws-aiagent, harness.poc/tipo: agent, backstage.io/kubernetes-id: inventario-aws_aiagent }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: inventario-aws-aiagent } }
+  template:
+    metadata:
+      labels: { app: inventario-aws-aiagent, pod: inventario-aws-aiagent, backstage.io/kubernetes-id: inventario-aws_aiagent }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      containers:
+        - name: agente
+          image: python:3.12-slim
+          command: ["/bin/sh", "-c", "pip install --no-cache-dir -q fastapi 'uvicorn[standard]' httpx 'langgraph>=1.0' 'langchain-openai>=0.3' 'langchain-mcp-adapters>=0.1.9' && cd /app && uvicorn app:app --host 0.0.0.0 --port 8080"]
+          ports: [{ containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: agente-inventario-aws-config }
+            - secretRef: { name: inventario-aws-identidad }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 30
+          resources: { requests: { cpu: 200m, memory: 512Mi }, limits: { cpu: "1", memory: 1Gi } }
+          volumeMounts: [{ name: codigo, mountPath: /app }]
+      volumes:
+        - name: codigo
+          configMap: { name: agente-inventario-aws-codigo }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: inventario-aws-aiagent, namespace: harness-poc }
+spec:
+  selector: { app: inventario-aws-aiagent }
+  ports: [{ name: http, port: 80, targetPort: 8080 }]

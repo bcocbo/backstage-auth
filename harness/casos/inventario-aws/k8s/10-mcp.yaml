@@ -1,0 +1,56 @@
+# MCP inventario-aws-smcp: lee recursos sencillos de la cuenta de AWS con su propio rol de IAM (IRSA),
+# sin credenciales guardadas. Como todos los MCPs de harness-poc, solo acepta llamadas del gateway de MCPs.
+# El código va en el ConfigMap mcp-inventario-aws-codigo (lo crea desplegar.ps1).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-inventario-aws
+  namespace: harness-poc
+  annotations:
+    # Rol de solo lectura: ver identidad/politica-lectura.json. Lo crea desplegar.ps1.
+    eks.amazonaws.com/role-arn: arn:aws:iam::226633502530:role/harness-poc-inventario-aws-lectura
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventario-aws-smcp
+  namespace: harness-poc
+  labels: { app: inventario-aws-smcp, harness.poc/tipo: mcp }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: inventario-aws-smcp } }
+  template:
+    metadata:
+      labels: { app: inventario-aws-smcp, pod: inventario-aws-smcp, harness.poc/mcp: "true" }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      serviceAccountName: mcp-inventario-aws
+      containers:
+        - name: mcp
+          image: python:3.12-slim
+          command: ["/bin/sh", "-c", "pip install --no-cache-dir -q 'mcp>=1.12,<2' boto3 && python /app/server.py"]
+          env: [{ name: AWS_REGION, value: us-east-1 }]
+          ports: [{ containerPort: 8080 }]
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }
+          volumeMounts: [{ name: codigo, mountPath: /app }]
+      volumes:
+        - name: codigo
+          configMap: { name: mcp-inventario-aws-codigo }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: inventario-aws-smcp, namespace: harness-poc }
+spec:
+  selector: { app: inventario-aws-smcp }
+  ports: [{ name: http-mcp, port: 80, targetPort: 8080 }]
+---
+# Solo el gateway de MCPs puede llamar a este MCP. Un agente que llame directo recibe 403.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: inventario-aws-smcp-desde-gateway, namespace: harness-poc }
+spec:
+  selector: { matchLabels: { app: inventario-aws-smcp } }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/harness-poc/sa/mcp-gateway"] } }]
