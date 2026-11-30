@@ -60,11 +60,11 @@ spec:
       serviceAccountName: mcp-decision
       containers:
         - name: decision
-          image: python:3.12-slim
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/decision:v1   # grpcio incluido (harness/imagenes/decision)
           command:
             - sh
             - -c
-            - pip install -q grpcio==1.74.0 grpcio-tools==1.74.0 && mkdir -p /tmp/gen && python -m grpc_tools.protoc -I/app --python_out=/tmp/gen --grpc_python_out=/tmp/gen /app/ext_mcp.proto && python -u /app/decision.py
+            - mkdir -p /tmp/gen && python -m grpc_tools.protoc -I/app --python_out=/tmp/gen --grpc_python_out=/tmp/gen /app/ext_mcp.proto && python -u /app/decision.py
           ports: [{ containerPort: 9001 }, { containerPort: 8080 }]
           volumeMounts: [{ name: codigo, mountPath: /app }]
           # Listo solo cuando gRPC escucha y OPA tiene las reglas: antes, el gateway cortaría todo.

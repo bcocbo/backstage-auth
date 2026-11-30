@@ -28,8 +28,8 @@ spec:
       serviceAccountName: mcp-inventario-aws
       containers:
         - name: mcp
-          image: python:3.12-slim
-          command: ["/bin/sh", "-c", "pip install --no-cache-dir -q 'mcp>=1.12,<2' boto3 && python /app/server.py"]
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/mcp-python:v1   # librerías incluidas (harness/imagenes/mcp-python)
+          command: ["python", "/app/server.py"]
           env: [{ name: AWS_REGION, value: us-east-1 }]
           ports: [{ containerPort: 8080 }]
           resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }

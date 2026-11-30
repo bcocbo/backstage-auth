@@ -30,8 +30,7 @@ spec:
     spec:
       containers:
         - name: agente
-          image: python:3.12-slim
-          command: ["/bin/sh", "-c", "pip install --no-cache-dir -q fastapi 'uvicorn[standard]' httpx 'langgraph>=1.0' 'langchain-openai>=0.3' 'langchain-mcp-adapters>=0.1.9' && cd /app && uvicorn app:app --host 0.0.0.0 --port 8080"]
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/agente:v1   # librerías incluidas (harness/imagenes/agente)
           ports: [{ containerPort: 8080 }]
           envFrom:
             - configMapRef: { name: agente-inventario-aws-config }
