@@ -4,6 +4,15 @@ Pregunta: ¿cuántos MCPs de un catálogo real pueden funcionar en la PoC sin da
 
 **Respuesta:** de 36 MCPs reales, 5 funcionan con su código real en el clúster. Los otros 31 dependen de sistemas internos, de servicios externos o de permisos de AWS. Para esos hay **MCPs simulados**: imitan la cantidad de tools y los parámetros del real, con nombres y descripciones genéricos, y responden datos inventados. Los 36 están en el catálogo y respondieron a una llamada real.
 
+## Cambio del 30-nov: los reales se llaman por el gateway
+
+Desde el 26-nov `harness-poc` está cerrado por defecto con Istio (`harness/gateway/`, rama `harness-gateway-istio`). Cada MCP real solo acepta al gateway de MCPs, y el gateway solo acepta un token válido de Cognito y le pregunta a OPA por cada `tools/call`. Por eso:
+
+- La `server-url` de los 5 reales en el catálogo ahora es `http://gw-<mcp>-smcp.harness-poc.svc.cluster.local/mcp`. La de los simulados no cambió.
+- `verificar.mjs` llama a los gateways con el token de la variable `TOKEN` y traduce la respuesta: `ok`, `gateway negó: <motivo>`, `gateway pide aprobación humana` o `Istio respondió 403`.
+- La tabla de abajo es la verificación del 9-nov, antes del cambio. Hoy los reales responden "falta el scope" hasta que existan los scopes `consumo-mcps/plataforma-*` en Cognito. `performance-tests` pedirá aprobación humana, porque ninguna de sus tools está marcada como de lectura.
+- `mcp-simulador` solo acepta al gateway y todavía no tiene uno: hoy nadie puede llamar a los 31 simulados.
+
 ## Cómo quedó
 
 | Pieza | Qué es |
@@ -61,11 +70,12 @@ Recursos: cada real pide 50m y 192Mi (límite 512Mi); el simulador, 50m y 128Mi;
 
 - `kaizen-docs-mcp-server`: solo se probó una tool que arma la URL sin llamar a Backstage. Las que leen TechDocs fallarán, porque nuestro Backstage no los publica.
 - Tres de los simulados (observabilidad, auditoría y bases de datos en la nube) podrían ser reales con un rol de IAM de solo lectura en la cuenta sandbox. Eso requiere aprobación.
-- Los MCP reales todavía no tienen `AuthorizationPolicy` por scope de Cognito, como sí la tienen `consulta-productos` y `cartera`. Cualquier pod de la malla puede llamarlos.
+- Los scopes `consumo-mcps/plataforma-*` de los reales no existen todavía en Cognito: sin ellos el gateway niega todas las llamadas.
+- `mcp-simulador` necesita su gateway para volver a responder.
 - `kubernetes-mcp-server` no tiene permisos fuera de `harness-poc`, así que sus tools de todo el clúster deberían fallar por permisos. Esto no se probó.
 
 ## Cómo repetirlo
 
 - **Simulador:** `kubectl apply -k harness/mcps-kaizen`. Después, `kubectl rollout restart deployment/mcp-simulador -n harness-poc`.
 - **Reales:** con material local que no va al repo (copia del código fuente y sus manifiestos), en la carpeta de contexto de la PoC.
-- **Verificar:** copiar `verificar.mjs` a un pod `node:22-alpine` en `harness-poc` y correr `node verificar.mjs`.
+- **Verificar:** copiar `verificar.mjs` a un pod `node:22-alpine` en `harness-poc` (con sidecar de Istio) y correr `TOKEN=<access token de Cognito> node verificar.mjs`. El token se pide con client credentials al cliente de app del agente.

@@ -5,10 +5,10 @@ kind: Component
 metadata:
   name: kubernetes-mcp-server
   title: "Kubernetes"
-  description: "REAL: código real desplegado en la PoC. Diagnóstico de cargas en Kubernetes: pods, logs, eventos, recursos e Istio. En la PoC solo lee el namespace harness-poc. Corre en nuestro clúster."
+  description: "REAL: código real desplegado en la PoC; se llama por su gateway con un token de Cognito. Diagnóstico de cargas en Kubernetes: pods, logs, eventos, recursos e Istio. En la PoC solo lee el namespace harness-poc. Corre en nuestro clúster."
   tags: [mcp, mcp-kaizen, real]
   annotations:
-    server-url: http://kubernetes-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-kubernetes-smcp.harness-poc.svc.cluster.local/mcp
     mcp.io/server-type: streamable-http
   labels:
     harness.poc/origen: real
@@ -28,7 +28,7 @@ metadata:
   description: "Tools del MCP kubernetes-mcp-server (real)."
   tags: [mcp, real]
   annotations:
-    server-url: http://kubernetes-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-kubernetes-smcp.harness-poc.svc.cluster.local/mcp
 spec:
   type: mcp
   lifecycle: experimental
@@ -115,10 +115,10 @@ kind: Component
 metadata:
   name: kaizen-mcp-server
   title: "Kaizen"
-  description: "REAL: código real desplegado en la PoC. Búsqueda de entidades, recursos y plantillas del catálogo de Kaizen/Backstage. En la PoC consulta nuestro Backstage. Corre en nuestro clúster."
+  description: "REAL: código real desplegado en la PoC; se llama por su gateway con un token de Cognito. Búsqueda de entidades, recursos y plantillas del catálogo de Kaizen/Backstage. En la PoC consulta nuestro Backstage. Corre en nuestro clúster."
   tags: [mcp, mcp-kaizen, real]
   annotations:
-    server-url: http://kaizen-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-kaizen-smcp.harness-poc.svc.cluster.local/mcp
     mcp.io/server-type: streamable-http
   labels:
     harness.poc/origen: real
@@ -138,7 +138,7 @@ metadata:
   description: "Tools del MCP kaizen-mcp-server (real)."
   tags: [mcp, real]
   annotations:
-    server-url: http://kaizen-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-kaizen-smcp.harness-poc.svc.cluster.local/mcp
 spec:
   type: mcp
   lifecycle: experimental
@@ -191,10 +191,10 @@ kind: Component
 metadata:
   name: kaizen-docs-mcp-server
   title: "Kaizen Docs"
-  description: "REAL: código real desplegado en la PoC. Búsqueda y lectura de documentación TechDocs de Kaizen/Backstage. En la PoC apunta a nuestro Backstage, que no publica TechDocs. Corre en nuestro clúster."
+  description: "REAL: código real desplegado en la PoC; se llama por su gateway con un token de Cognito. Búsqueda y lectura de documentación TechDocs de Kaizen/Backstage. En la PoC apunta a nuestro Backstage, que no publica TechDocs. Corre en nuestro clúster."
   tags: [mcp, mcp-kaizen, real]
   annotations:
-    server-url: http://kaizen-docs-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-kaizen-docs-smcp.harness-poc.svc.cluster.local/mcp
     mcp.io/server-type: streamable-http
   labels:
     harness.poc/origen: real
@@ -214,7 +214,7 @@ metadata:
   description: "Tools del MCP kaizen-docs-mcp-server (real)."
   tags: [mcp, real]
   annotations:
-    server-url: http://kaizen-docs-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-kaizen-docs-smcp.harness-poc.svc.cluster.local/mcp
 spec:
   type: mcp
   lifecycle: experimental
@@ -277,10 +277,10 @@ kind: Component
 metadata:
   name: file-system-mcp-server
   title: "Sistema de archivos"
-  description: "REAL: código real desplegado en la PoC. Lectura, búsqueda y edición segura de archivos dentro de una carpeta de trabajo. En la PoC no aplica cambios. Sin dependencias."
+  description: "REAL: código real desplegado en la PoC; se llama por su gateway con un token de Cognito. Lectura, búsqueda y edición segura de archivos dentro de una carpeta de trabajo. En la PoC no aplica cambios. Sin dependencias."
   tags: [mcp, mcp-kaizen, real]
   annotations:
-    server-url: http://file-system-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-file-system-smcp.harness-poc.svc.cluster.local/mcp
     mcp.io/server-type: streamable-http
   labels:
     harness.poc/origen: real
@@ -300,7 +300,7 @@ metadata:
   description: "Tools del MCP file-system-mcp-server (real)."
   tags: [mcp, real]
   annotations:
-    server-url: http://file-system-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-file-system-smcp.harness-poc.svc.cluster.local/mcp
 spec:
   type: mcp
   lifecycle: experimental
@@ -372,10 +372,10 @@ kind: Component
 metadata:
   name: performance-tests-mcp-server
   title: "Pruebas de rendimiento"
-  description: "REAL: código real desplegado en la PoC. Genera y audita scripts JMeter (.jmx) para pruebas de rendimiento. Sin dependencias."
+  description: "REAL: código real desplegado en la PoC; se llama por su gateway con un token de Cognito. Genera y audita scripts JMeter (.jmx) para pruebas de rendimiento. Sin dependencias."
   tags: [mcp, mcp-kaizen, real]
   annotations:
-    server-url: http://performance-tests-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-performance-tests-smcp.harness-poc.svc.cluster.local/mcp
     mcp.io/server-type: streamable-http
   labels:
     harness.poc/origen: real
@@ -395,7 +395,7 @@ metadata:
   description: "Tools del MCP performance-tests-mcp-server (real)."
   tags: [mcp, real]
   annotations:
-    server-url: http://performance-tests-smcp.harness-poc.svc.cluster.local/mcp
+    server-url: http://gw-performance-tests-smcp.harness-poc.svc.cluster.local/mcp
 spec:
   type: mcp
   lifecycle: experimental
