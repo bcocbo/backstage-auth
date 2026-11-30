@@ -83,7 +83,14 @@ const useStyles = makeStyles(theme => ({
   filaInternet: {
     backgroundColor: theme.palette.type === 'dark' ? '#2a2f36' : '#f6f8fb',
   },
-  nombre: { display: 'flex', alignItems: 'center', gap: theme.spacing(1) },
+  nombre: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    minWidth: 200,
+    whiteSpace: 'nowrap',
+  },
+  tabla: { overflowX: 'auto' },
   seleccionado: { borderLeft: `4px solid ${theme.palette.primary.main}` },
   boton: { textTransform: 'none', minWidth: 78 },
 }));
@@ -219,7 +226,7 @@ export const HarnessConsolaPage = () => {
       />
       <Content>
         <Grid container spacing={3}>
-          <Grid item xs={12} lg={5}>
+          <Grid item xs={12}>
             <InfoCard title="Controles de la organización">
               <Typography variant="body2" className={c.sub}>
                 Aplican a todos los agentes, salvo que un agente tenga su propio
@@ -315,10 +322,10 @@ export const HarnessConsolaPage = () => {
             </InfoCard>
           </Grid>
 
-          <Grid item xs={12} lg={7}>
+          <Grid item xs={12}>
             <InfoCard title="Agentes">
               <Grid container spacing={2}>
-                <Grid item xs={12} md={4}>
+                <Grid item xs={12} md={3}>
                   <List dense disablePadding>
                     {estado.agentes.map(a => {
                       const bloqueos =
@@ -347,7 +354,7 @@ export const HarnessConsolaPage = () => {
                     })}
                   </List>
                 </Grid>
-                <Grid item xs={12} md={8}>
+                <Grid item xs={12} md={9}>
                   {agente && (
                     <>
                       <Typography variant="h6">{agente.titulo}</Typography>
@@ -368,6 +375,7 @@ export const HarnessConsolaPage = () => {
                         organización. Permitir no reemplaza su identidad: necesita
                         el permiso del MCP en Cognito.
                       </Typography>
+                      <div className={c.tabla}>
                       <Table size="small">
                         <TableHead>
                           <TableRow>
@@ -430,6 +438,7 @@ export const HarnessConsolaPage = () => {
                           ))}
                         </TableBody>
                       </Table>
+                      </div>
                     </>
                   )}
                 </Grid>
