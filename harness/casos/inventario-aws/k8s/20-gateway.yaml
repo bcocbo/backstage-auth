@@ -1,0 +1,59 @@
+# Gateway (portero) del MCP inventario-aws-smcp. Igual a los demás de harness/gateway/20-gateway.yaml,
+# con su propio ConfigMap para no tocar los gateways que ya están corriendo.
+# El nombre del destino llega a OPA como input.mcp: debe coincidir con harness/gateway/politicas/data.json.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: mcp-gateway-config-inventario-aws, namespace: harness-poc }
+data:
+  inventario-aws-smcp.yaml: |
+    # 15000, 15020 y 15021 son del sidecar de Istio: el gateway usa los suyos en 160xx.
+    config:
+      adminAddr: "localhost:16000"
+      statsAddr: "0.0.0.0:16020"
+      readinessAddr: "0.0.0.0:16021"
+    mcp:
+      port: 3000
+      policies:
+        mcpGuardrails:
+          processors:
+          - kind: remote
+            host: "mcp-decision:9001"
+            failureMode: failClosed
+            methods:
+              tools/call: full
+      targets:
+      - name: inventario-aws-smcp
+        mcp:
+          host: "http://inventario-aws-smcp.harness-poc.svc.cluster.local/mcp"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gw-inventario-aws-smcp, namespace: harness-poc, labels: { app: gw-inventario-aws-smcp, harness.poc/rol: gateway } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: gw-inventario-aws-smcp } }
+  template:
+    metadata:
+      labels: { app: gw-inventario-aws-smcp, harness.poc/rol: gateway }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      serviceAccountName: mcp-gateway
+      containers:
+        - name: agentgateway
+          image: cr.agentgateway.dev/agentgateway:v1.7.0
+          args: ["-f", "/config/inventario-aws-smcp.yaml"]
+          env: [{ name: HOME, value: /tmp }]
+          ports: [{ containerPort: 3000 }]
+          resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { cpu: 300m, memory: 128Mi } }
+          volumeMounts: [{ name: config, mountPath: /config }]
+      volumes:
+        - name: config
+          configMap: { name: mcp-gateway-config-inventario-aws }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gw-inventario-aws-smcp, namespace: harness-poc }
+spec:
+  selector: { app: gw-inventario-aws-smcp }
+  ports: [{ name: http, port: 80, targetPort: 3000, appProtocol: http }]

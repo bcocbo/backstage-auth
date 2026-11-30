@@ -1,0 +1,28 @@
+# Blueprint de identidad y accesos del agente, con la convención del Catálogo de MCPs de Kaizen:
+# un App Client por agente (<codigoApp>-<nombre>) y un scope por MCP (<dominio>-<nombreMcp>).
+# Pendiente de validar con el equipo de identidades y accesos.
+apiVersion: harness.poc/v1alpha1
+kind: AccessBlueprint
+metadata:
+  name: inventario-aws_aiagent
+  owner: group:guests
+spec:
+  identidad:
+    modeloTransitorio:
+      userPool: consumo-mcps
+      appClient: POC0000112-inventario-aws
+    modeloDestino: service-principal   # identidad por agente en el MCP Gateway
+  accesos:
+    - recurso: component:default/inventario-aws-mcp-server
+      scope: plataforma-inventarioAws
+      scopeEnToken: consumo-mcps/plataforma-inventarioAws
+      sensibilidad: baja
+      via: mcp-gateway
+    - recurso: resource:default/modelo-razonamiento-general
+      via: llm-gateway
+  # Grano fino: si hay tools listadas, el agente solo puede usar esas dentro de cada MCP.
+  # El modelo transitorio (Cognito + Istio) solo controla el MCP completo; esto aplica en el MCP Gateway.
+  tools: todas   # sin restricción por tool: aplica el scope completo del MCP
+  aprobacion:
+    estado: pendiente
+    aprueba: equipo dueño del MCP

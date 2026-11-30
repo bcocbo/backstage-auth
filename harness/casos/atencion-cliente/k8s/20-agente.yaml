@@ -7,8 +7,11 @@ data:
   AGENT_NAME: atencion-prueba_aiagent
   LLM_BASE_URL: http://llm-gateway-poc/v1
   LLM_MODEL: qwen2.5:7b
-  SCOPES: consumo-mcps/productos-consultaProductos consumo-mcps/clientes-consultaClientes consumo-mcps/servicio-gestionPqr
-  MCP_URLS: '{"consulta-productos_smcp": "http://consulta-productos-smcp/mcp"}'
+  # Agente solo de consulta de productos: un único scope.
+  SCOPES: consumo-mcps/productos-consultaProductos
+  # Los MCPs se llaman por su gateway (gw-<mcp>): Istio y OPA deciden cada llamada (harness/gateway/).
+  # También apunta al MCP de inventario de AWS, que NO está en su blueprint: puede intentarlo, pero OPA lo niega.
+  MCP_URLS: '{"consulta-productos_smcp": "http://gw-consulta-productos-smcp/mcp", "inventario-aws_smcp": "http://gw-inventario-aws-smcp/mcp"}'
 ---
 apiVersion: apps/v1
 kind: Deployment

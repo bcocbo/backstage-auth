@@ -15,8 +15,8 @@ $scopes = @(
   'canales-envioNotificaciones', 'soporte-gestionTickets', 'operacion-consultaObservabilidad', 'devops-gestionPipelines',
   'desarrollo-gestionRepositorios', 'plataforma-consultaCatalogo', 'cumplimiento-validacionListas', 'conocimiento-consultaDocumentos'
 )
-# Agente creado con la plantilla: atencion-prueba eligió clientes, pqr y consulta-productos.
-$agente = @{ codigoApp = 'POC0000111'; nombre = 'atencion-prueba'; scopes = @('productos-consultaProductos', 'clientes-consultaClientes', 'servicio-gestionPqr') }
+# Agente creado con la plantilla: atencion-prueba es solo de consulta de productos (30-nov: se quitaron clientes y PQR).
+$agente = @{ codigoApp = 'POC0000111'; nombre = 'atencion-prueba'; scopes = @('productos-consultaProductos') }
 
 function Invoke-Aws { param([string[]]$a) $o = & aws.exe @a --region $region --output json; if ($LASTEXITCODE) { throw "aws $($a -join ' ')" }; if ($o) { $o | ConvertFrom-Json } }
 
