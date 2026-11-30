@@ -14,44 +14,60 @@ import {
 import {
   Box,
   Button,
+  ButtonGroup,
   Chip,
   Grid,
+  List,
+  ListItem,
+  ListItemText,
   makeStyles,
+  Switch,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   Typography,
 } from '@material-ui/core';
+import PublicIcon from '@material-ui/icons/Public';
+import ExtensionIcon from '@material-ui/icons/Extension';
 import { useCallback, useEffect, useState } from 'react';
 
-type Agente = {
-  client_id: string | null;
+type Valor = 'heredar' | 'permitir' | 'bloquear';
+type McpOrg = {
   nombre: string;
-  titulo?: string;
-  nota?: string;
+  scope: string;
+  usa_internet: boolean;
+  estado: 'habilitado' | 'bloqueado';
 };
-type Mcp = { nombre: string; scope: string; usa_internet: boolean };
-type Excepcion = {
-  agente: string;
-  mcp: string;
-  motivo?: string;
-  aprobada?: string;
+type McpAgente = {
+  nombre: string;
+  control: Valor;
+  usa_internet: boolean;
+  permitido: boolean;
+  motivo: string;
+};
+type Agente = {
+  nombre: string;
+  titulo: string;
+  client_id: string | null;
+  internet_directo: boolean;
+  internet: {
+    control: Valor;
+    permitido: boolean;
+    motivo: string;
+    red_cortada: boolean;
+  };
+  mcps: McpAgente[];
 };
 type Estado = {
   internet: 'permitido' | 'bloqueado';
-  red_bloqueada: boolean;
-  excepciones: Excepcion[];
+  mcps: McpOrg[];
   agentes: Agente[];
-  mcps: Mcp[];
-  version?: string;
 };
 type Decision = {
   cambio?: boolean;
-  internet?: string;
-  excepciones?: Excepcion[];
+  detalle?: string;
   agente?: string;
   mcp?: string;
   tool?: string;
@@ -60,34 +76,33 @@ type Decision = {
 };
 
 const useStyles = makeStyles(theme => ({
-  estado: { fontSize: 32, fontWeight: 700, lineHeight: 1.1 },
-  ok: { color: '#127a4a' },
-  no: { color: '#b42318' },
-  chipOk: { backgroundColor: '#e3f1ea', color: '#127a4a', fontWeight: 600 },
-  chipNo: { backgroundColor: '#fdecea', color: '#b42318', fontWeight: 600 },
-  chipAmb: { backgroundColor: '#fff4dc', color: '#8a5a00', fontWeight: 600 },
-  capas: { display: 'flex', gap: theme.spacing(1), flexWrap: 'wrap', marginTop: theme.spacing(1) },
-  fila: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing(2),
-    flexWrap: 'wrap',
-  },
-  botonNo: { backgroundColor: '#b42318', color: '#fff', '&:hover': { backgroundColor: '#8f1c13' } },
-  botonOk: { backgroundColor: '#127a4a', color: '#fff', '&:hover': { backgroundColor: '#0e5f3a' } },
+  ok: { backgroundColor: '#e3f1ea', color: '#127a4a', fontWeight: 600 },
+  no: { backgroundColor: '#fdecea', color: '#b42318', fontWeight: 600 },
+  amb: { backgroundColor: '#fff4dc', color: '#8a5a00', fontWeight: 600 },
   sub: { color: theme.palette.text.secondary, marginBottom: theme.spacing(1) },
+  filaInternet: {
+    backgroundColor: theme.palette.type === 'dark' ? '#2a2f36' : '#f6f8fb',
+  },
+  nombre: { display: 'flex', alignItems: 'center', gap: theme.spacing(1) },
+  seleccionado: { borderLeft: `4px solid ${theme.palette.primary.main}` },
+  boton: { textTransform: 'none', minWidth: 78 },
 }));
 
+const ETIQUETA: Record<Valor, string> = {
+  heredar: 'Heredar',
+  permitir: 'Permitir',
+  bloquear: 'Bloquear',
+};
+
 export const HarnessConsolaPage = () => {
-  const clases = useStyles();
+  const c = useStyles();
   const discovery = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
   const [estado, setEstado] = useState<Estado>();
   const [decisiones, setDecisiones] = useState<Decision[]>([]);
   const [error, setError] = useState<Error>();
   const [ocupado, setOcupado] = useState(false);
-  const [motivos, setMotivos] = useState<Record<string, string>>({});
+  const [elegido, setElegido] = useState<string>();
 
   const llamar = useCallback(
     async (ruta: string, cuerpo?: object) => {
@@ -105,7 +120,9 @@ export const HarnessConsolaPage = () => {
 
   const cargar = useCallback(async () => {
     try {
-      setEstado(await llamar('api/estado'));
+      const e: Estado = await llamar('api/estado');
+      setEstado(e);
+      setElegido(actual => actual ?? e.agentes[0]?.nombre);
       setError(undefined);
     } catch (e) {
       setError(e as Error);
@@ -116,7 +133,7 @@ export const HarnessConsolaPage = () => {
     try {
       setDecisiones(await llamar('api/decisiones'));
     } catch {
-      // la evidencia se reintenta en el siguiente ciclo
+      // se reintenta en el siguiente ciclo
     }
   }, [llamar]);
 
@@ -146,177 +163,285 @@ export const HarnessConsolaPage = () => {
   if (error && !estado) return <ResponseErrorPanel error={error} />;
   if (!estado) return <Progress />;
 
-  const bloqueado = estado.internet === 'bloqueado';
-  const mcpsInternet = estado.mcps.filter(m => m.usa_internet);
-  const conIdentidad = estado.agentes.filter(a => a.client_id);
-  const nombre = (cid: string) =>
-    estado.agentes.find(a => a.client_id === cid)?.titulo ?? cid;
+  const agente = estado.agentes.find(a => a.nombre === elegido);
+  const internetOrg = estado.internet === 'permitido';
+
+  const selector = (recurso: string, valor: Valor) => (
+    <ButtonGroup size="small" disabled={ocupado}>
+      {(['heredar', 'permitir', 'bloquear'] as Valor[]).map(v => {
+        let color: 'default' | 'primary' | 'secondary' = 'default';
+        if (valor === v) color = v === 'bloquear' ? 'secondary' : 'primary';
+        return (
+          <Button
+            key={v}
+            className={c.boton}
+            variant={valor === v ? 'contained' : 'outlined'}
+            color={color}
+            onClick={() =>
+              cambiar(`api/agentes/${agente?.nombre}`, { recurso, valor: v })
+            }
+          >
+            {ETIQUETA[v]}
+          </Button>
+        );
+      })}
+    </ButtonGroup>
+  );
+
+  const efectivo = (ok: boolean, motivo: string) => (
+    <Box>
+      <Chip
+        size="small"
+        className={ok ? c.ok : c.no}
+        label={ok ? 'Permitido' : 'Bloqueado'}
+      />
+      <Typography
+        variant="caption"
+        color="textSecondary"
+        style={{ marginLeft: 8 }}
+      >
+        {motivo}
+      </Typography>
+    </Box>
+  );
+
+  const resultado = (r?: string) => {
+    if (r === 'allow') return { clase: c.ok, texto: 'Permitido' };
+    if (r === 'approval') return { clase: c.amb, texto: 'Espera aprobación' };
+    return { clase: c.no, texto: 'Negado' };
+  };
 
   return (
     <Page themeId="tool">
       <Header
         title="Consola del harness externo"
-        subtitle="Reglas de la organización para todos los agentes. Se aplican sin tocar el código ni la configuración de ningún agente."
+        subtitle="Reglas de la organización y de cada agente. Se aplican sin tocar el código ni la configuración de ningún agente."
       />
       <Content>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <InfoCard title="Uso de internet en la organización">
-              <Typography variant="body2" className={clases.sub}>
-                Bloquea en dos capas a la vez: el gateway de MCPs (OPA) niega los MCPs que salen a internet,
-                y la red (Istio) corta la salida directa a internet de los agentes.
-              </Typography>
-              <Box className={clases.fila}>
-                <Box>
-                  <div className={`${clases.estado} ${bloqueado ? clases.no : clases.ok}`}>
-                    {bloqueado ? 'Bloqueado' : 'Permitido'}
-                  </div>
-                  <div className={clases.capas}>
-                    <Chip
-                      size="small"
-                      className={bloqueado ? clases.chipNo : clases.chipOk}
-                      label={`OPA (MCPs): ${bloqueado ? 'bloquea los MCPs con internet' : 'permite'}`}
-                    />
-                    <Chip
-                      size="small"
-                      className={estado.red_bloqueada ? clases.chipNo : clases.chipOk}
-                      label={`Red (Istio): ${estado.red_bloqueada ? 'salida cortada' : 'salida abierta'}`}
-                    />
-                    {bloqueado && estado.excepciones.length > 0 && (
-                      <Chip
-                        size="small"
-                        className={clases.chipAmb}
-                        label={`${estado.excepciones.length} excepción(es) activa(s)`}
-                      />
-                    )}
-                  </div>
-                </Box>
-                <Button
-                  variant="contained"
-                  size="large"
-                  disabled={ocupado}
-                  className={bloqueado ? clases.botonOk : clases.botonNo}
-                  onClick={() =>
-                    cambiar('api/internet', { estado: bloqueado ? 'permitido' : 'bloqueado' })
-                  }
-                >
-                  {ocupado ? 'Aplicando…' : bloqueado ? 'Permitir internet' : 'Bloquear internet'}
-                </Button>
-              </Box>
-            </InfoCard>
-          </Grid>
-
-          <Grid item xs={12} md={7}>
-            <InfoCard title="Excepciones aprobadas">
-              <Typography variant="body2" className={clases.sub}>
-                Con internet bloqueado, solo el agente con excepción puede usar ese MCP. La excepción es por agente y por MCP.
+          <Grid item xs={12} lg={5}>
+            <InfoCard title="Controles de la organización">
+              <Typography variant="body2" className={c.sub}>
+                Aplican a todos los agentes, salvo que un agente tenga su propio
+                control.
               </Typography>
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Agente</TableCell>
-                    <TableCell>MCP</TableCell>
-                    <TableCell>Excepción</TableCell>
+                    <TableCell>Recurso</TableCell>
+                    <TableCell>Estado</TableCell>
+                    <TableCell align="right">Habilitado</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {conIdentidad.flatMap(a =>
-                    mcpsInternet.map(m => {
-                      const clave = `${a.client_id}|${m.nombre}`;
-                      const tiene = estado.excepciones.find(
-                        x => x.agente === a.client_id && x.mcp === m.nombre,
-                      );
-                      return (
-                        <TableRow key={clave}>
-                          <TableCell>{a.titulo ?? a.nombre}</TableCell>
-                          <TableCell>{m.nombre}</TableCell>
-                          <TableCell>
-                            {tiene ? (
-                              <Box display="flex" alignItems="center" style={{ gap: 8 }} flexWrap="wrap">
-                                <Chip size="small" className={clases.chipOk} label="Aprobada" />
-                                <Typography variant="caption">{tiene.motivo}</Typography>
-                                <Button
-                                  size="small"
-                                  variant="outlined"
-                                  disabled={ocupado}
-                                  onClick={() =>
-                                    cambiar('api/excepciones', {
-                                      agente: a.client_id,
-                                      mcp: m.nombre,
-                                      accion: 'quitar',
-                                    })
-                                  }
+                  <TableRow className={c.filaInternet}>
+                    <TableCell>
+                      <div className={c.nombre}>
+                        <PublicIcon fontSize="small" />
+                        <div>
+                          <Typography variant="body2">Internet</Typography>
+                          <Typography variant="caption" color="textSecondary">
+                            MCPs que salen a internet y salida directa de los
+                            agentes
+                          </Typography>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        className={internetOrg ? c.ok : c.no}
+                        label={internetOrg ? 'Permitido' : 'Bloqueado'}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Switch
+                        color="primary"
+                        checked={internetOrg}
+                        disabled={ocupado}
+                        onChange={() =>
+                          cambiar('api/internet', {
+                            estado: internetOrg ? 'bloqueado' : 'permitido',
+                          })
+                        }
+                      />
+                    </TableCell>
+                  </TableRow>
+                  {estado.mcps.map(m => {
+                    const on = m.estado === 'habilitado';
+                    return (
+                      <TableRow key={m.nombre}>
+                        <TableCell>
+                          <div className={c.nombre}>
+                            <ExtensionIcon fontSize="small" />
+                            <div>
+                              <Typography variant="body2">{m.nombre}</Typography>
+                              {m.usa_internet && (
+                                <Typography
+                                  variant="caption"
+                                  color="textSecondary"
                                 >
-                                  Retirar
-                                </Button>
-                              </Box>
-                            ) : (
-                              <Box display="flex" alignItems="center" style={{ gap: 8 }}>
-                                <TextField
-                                  size="small"
-                                  placeholder="Justificación"
-                                  value={motivos[clave] ?? ''}
-                                  onChange={e => setMotivos({ ...motivos, [clave]: e.target.value })}
-                                />
-                                <Button
-                                  size="small"
-                                  variant="outlined"
-                                  color="primary"
-                                  disabled={ocupado}
-                                  onClick={() =>
-                                    cambiar('api/excepciones', {
-                                      agente: a.client_id,
-                                      mcp: m.nombre,
-                                      accion: 'agregar',
-                                      motivo: motivos[clave] || 'Aprobada por la plataforma',
-                                    })
-                                  }
-                                >
-                                  Aprobar
-                                </Button>
-                              </Box>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    }),
-                  )}
+                                  sale a internet
+                                </Typography>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            className={on ? c.ok : c.no}
+                            label={on ? 'Habilitado' : 'Bloqueado'}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Switch
+                            color="primary"
+                            checked={on}
+                            disabled={ocupado}
+                            onChange={() =>
+                              cambiar('api/mcps', {
+                                mcp: m.nombre,
+                                estado: on ? 'bloqueado' : 'habilitado',
+                              })
+                            }
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </InfoCard>
           </Grid>
 
-          <Grid item xs={12} md={5}>
-            <InfoCard title="Agentes bajo el harness">
-              <Typography variant="body2" className={clases.sub}>
-                Lo que cada agente puede usar lo deciden su identidad y estas reglas, no su código.
-              </Typography>
-              <Table size="small">
-                <TableBody>
-                  {estado.agentes.map(a => (
-                    <TableRow key={a.nombre}>
-                      <TableCell>
-                        <Typography variant="body2">{a.titulo ?? a.nombre}</Typography>
-                        <Typography variant="caption" color="textSecondary">
-                          {a.nombre}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="caption">
-                          {a.client_id ? `Cognito · ${a.client_id}` : a.nota}
-                        </Typography>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+          <Grid item xs={12} lg={7}>
+            <InfoCard title="Agentes">
+              <Grid container spacing={2}>
+                <Grid item xs={12} md={4}>
+                  <List dense disablePadding>
+                    {estado.agentes.map(a => {
+                      const bloqueos =
+                        a.mcps.filter(m => !m.permitido).length +
+                        (a.internet.permitido ? 0 : 1);
+                      return (
+                        <ListItem
+                          key={a.nombre}
+                          button
+                          selected={a.nombre === elegido}
+                          className={
+                            a.nombre === elegido ? c.seleccionado : undefined
+                          }
+                          onClick={() => setElegido(a.nombre)}
+                        >
+                          <ListItemText
+                            primary={a.titulo}
+                            secondary={
+                              bloqueos
+                                ? `${bloqueos} recurso(s) bloqueado(s)`
+                                : 'Todo permitido'
+                            }
+                          />
+                        </ListItem>
+                      );
+                    })}
+                  </List>
+                </Grid>
+                <Grid item xs={12} md={8}>
+                  {agente && (
+                    <>
+                      <Typography variant="h6">{agente.titulo}</Typography>
+                      <Typography
+                        variant="caption"
+                        color="textSecondary"
+                        component="div"
+                        style={{ marginBottom: 8 }}
+                      >
+                        {agente.nombre} ·{' '}
+                        {agente.client_id
+                          ? `Cognito ${agente.client_id}`
+                          : 'sin MCPs: sale a internet desde su código'}
+                      </Typography>
+                      <Typography variant="body2" className={c.sub}>
+                        Heredar sigue la regla de la organización. Permitir y
+                        Bloquear aplican solo a este agente y ganan sobre la
+                        organización. Permitir no reemplaza su identidad: necesita
+                        el permiso del MCP en Cognito.
+                      </Typography>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Recurso</TableCell>
+                            <TableCell>Control del agente</TableCell>
+                            <TableCell>Resultado</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          <TableRow className={c.filaInternet}>
+                            <TableCell>
+                              <div className={c.nombre}>
+                                <PublicIcon fontSize="small" />
+                                <div>
+                                  <Typography variant="body2">Internet</Typography>
+                                  <Typography
+                                    variant="caption"
+                                    color="textSecondary"
+                                  >
+                                    {agente.internet.red_cortada
+                                      ? 'red: salida cortada'
+                                      : 'red: salida abierta'}
+                                  </Typography>
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {selector('internet', agente.internet.control)}
+                            </TableCell>
+                            <TableCell>
+                              {efectivo(
+                                agente.internet.permitido,
+                                agente.internet.motivo,
+                              )}
+                            </TableCell>
+                          </TableRow>
+                          {agente.mcps.map(m => (
+                            <TableRow key={m.nombre}>
+                              <TableCell>
+                                <div className={c.nombre}>
+                                  <ExtensionIcon fontSize="small" />
+                                  <div>
+                                    <Typography variant="body2">
+                                      {m.nombre}
+                                    </Typography>
+                                    {m.usa_internet && (
+                                      <Typography
+                                        variant="caption"
+                                        color="textSecondary"
+                                      >
+                                        sale a internet
+                                      </Typography>
+                                    )}
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell>{selector(m.nombre, m.control)}</TableCell>
+                              <TableCell>{efectivo(m.permitido, m.motivo)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </>
+                  )}
+                </Grid>
+              </Grid>
             </InfoCard>
           </Grid>
 
           <Grid item xs={12}>
             <InfoCard title="Evidencia: últimas decisiones de la plataforma">
-              <Typography variant="body2" className={clases.sub}>
-                Cada llamada de un agente a un MCP queda decidida y registrada. Se actualiza cada 5 segundos.
+              <Typography variant="body2" className={c.sub}>
+                Cada llamada de un agente a un MCP y cada cambio de reglas queda
+                registrado. Se actualiza cada 5 segundos.
               </Typography>
               <Table size="small">
                 <TableHead>
@@ -328,48 +453,35 @@ export const HarnessConsolaPage = () => {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {decisiones.map((d, i) =>
-                    d.cambio ? (
+                  {decisiones.map((d, i) => {
+                    if (d.cambio) {
+                      return (
+                        <TableRow key={i}>
+                          <TableCell>
+                            <Chip size="small" className={c.amb} label="Cambio de reglas" />
+                          </TableCell>
+                          <TableCell>Plataforma</TableCell>
+                          <TableCell>—</TableCell>
+                          <TableCell>{d.detalle}</TableCell>
+                        </TableRow>
+                      );
+                    }
+                    const r = resultado(d.resultado);
+                    return (
                       <TableRow key={i}>
                         <TableCell>
-                          <Chip size="small" className={clases.chipAmb} label="Cambio de reglas" />
-                        </TableCell>
-                        <TableCell>Plataforma</TableCell>
-                        <TableCell>—</TableCell>
-                        <TableCell>
-                          Internet: {d.internet} · excepciones:{' '}
-                          {(d.excepciones ?? []).map(x => nombre(x.agente)).join(', ') || 'ninguna'}
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      <TableRow key={i}>
-                        <TableCell>
-                          <Chip
-                            size="small"
-                            className={
-                              d.resultado === 'allow'
-                                ? clases.chipOk
-                                : d.resultado === 'approval'
-                                  ? clases.chipAmb
-                                  : clases.chipNo
-                            }
-                            label={
-                              d.resultado === 'allow'
-                                ? 'Permitido'
-                                : d.resultado === 'approval'
-                                  ? 'Espera aprobación'
-                                  : 'Negado'
-                            }
-                          />
+                          <Chip size="small" className={r.clase} label={r.texto} />
                         </TableCell>
                         <TableCell>{d.agente ?? 'sin identidad'}</TableCell>
                         <TableCell>
                           {d.mcp} · {d.tool}
                         </TableCell>
-                        <TableCell>{(d.motivos ?? []).join('; ') || 'Cumple las reglas'}</TableCell>
+                        <TableCell>
+                          {(d.motivos ?? []).join('; ') || 'Cumple las reglas'}
+                        </TableCell>
                       </TableRow>
-                    ),
-                  )}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </InfoCard>
