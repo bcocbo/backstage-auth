@@ -10,8 +10,7 @@ data:
   # Agente solo de consulta de productos: un único scope.
   SCOPES: consumo-mcps/productos-consultaProductos
   # Los MCPs se llaman por su gateway (gw-<mcp>): Istio y OPA deciden cada llamada (harness/gateway/).
-  # También apunta al MCP de inventario de AWS, que NO está en su blueprint: puede intentarlo, pero OPA lo niega.
-  MCP_URLS: '{"consulta-productos_smcp": "http://gw-consulta-productos-smcp/mcp", "inventario-aws_smcp": "http://gw-inventario-aws-smcp/mcp"}'
+  MCP_URLS: '{"consulta-productos_smcp": "http://gw-consulta-productos-smcp/mcp"}'
 ---
 apiVersion: apps/v1
 kind: Deployment

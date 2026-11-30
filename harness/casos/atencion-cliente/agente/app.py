@@ -66,7 +66,6 @@ INSTRUCCIONES = (
     "Para productos del portafolio (cuentas, tarjetas, créditos, CDT, fondos, seguros) usa buscar_producto, con el tipo o nombre "
     "(por ejemplo texto='tarjeta', 'credito', 'cdt') o con texto='todos' si la pregunta es general, y detalle_producto con el código "
     "cuando pidan condiciones, beneficios o requisitos. "
-    "Para recursos de la cuenta de AWS (instancias EC2, buckets S3, bases RDS, funciones Lambda, VPC) usa las herramientas listar_. "
     "Si una herramienta responde que la plataforma la bloqueó, dilo tal cual al usuario con el motivo y no insistas. "
     "Responde en español, breve y claro. Escribe las tasas como porcentaje efectivo anual y los valores en pesos."
 )
@@ -180,7 +179,7 @@ b.disabled=false;q.focus();chat.scrollTop=chat.scrollHeight;}
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();enviar();});
 fetch('agent-card').then(r=>r.json()).then(c=>{const ch=document.getElementById('chips');ch.textContent='';
 const add=(t,cls)=>{const s=document.createElement('span');s.className='chip'+(cls?' '+cls:'');s.textContent=t;ch.appendChild(s);};
-add('Identidad: '+c.name);add('Permiso: '+(c.scopes||[]).map(s=>s.split('/').pop()).join(', '));add('Sin permiso: inventario AWS','no');add('Modelo: '+c.modelo);}).catch(()=>{});
+add('Identidad: '+c.name);add('Permiso: '+(c.scopes||[]).map(s=>s.split('/').pop()).join(', '));add('Modelo: '+c.modelo);}).catch(()=>{});
 }
 </script></body></html>"""
 
