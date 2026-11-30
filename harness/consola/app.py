@@ -35,14 +35,37 @@ app = FastAPI(title="Consola harness externo")
 TOKEN = os.getenv("CONSOLA_TOKEN", "")
 
 
+KAIZEN_USERINFO = os.getenv("KAIZEN_USERINFO", "http://backstage-auth.backstage-auth.svc.cluster.local:7007/api/auth/v1/userinfo")
+_sesiones: dict = {}  # token de usuario -> vence (cache corto para no validar en cada llamada)
+
+
+async def sesion_valida(autorizacion: str) -> bool:
+    """La sesión del usuario en Kaizen (Backstage) la valida Kaizen mismo: /api/auth/v1/userinfo."""
+    if not autorizacion.lower().startswith("bearer "):
+        return False
+    if _sesiones.get(autorizacion, 0) > time.time():
+        return True
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            r = await c.get(KAIZEN_USERINFO, headers={"Authorization": autorizacion})
+    except httpx.HTTPError:
+        return False
+    if r.status_code == 200:
+        _sesiones[autorizacion] = time.time() + 60
+        return True
+    return False
+
+
 @app.middleware("http")
 async def solo_kaizen(request, call_next):
-    """La API solo responde a Kaizen (su proxy envía el token compartido) o a quien entre por kubectl port-forward."""
+    """La API solo responde a una persona con sesión en Kaizen (su proxy envía el token compartido y la sesión
+    del usuario) o a quien entre por kubectl port-forward (operación local)."""
     if request.url.path.startswith("/api/") and TOKEN:
         via_port_forward = request.client and request.client.host in ("127.0.0.1", "::1")
-        if request.headers.get("x-consola-token") != TOKEN and not via_port_forward:
+        desde_kaizen = request.headers.get("x-consola-token") == TOKEN and await sesion_valida(request.headers.get("authorization", ""))
+        if not (via_port_forward or desde_kaizen):
             from fastapi.responses import JSONResponse
-            return JSONResponse({"error": "no autorizado"}, status_code=401)
+            return JSONResponse({"error": "no autorizado: inicia sesión en Kaizen"}, status_code=401)
     return await call_next(request)
 
 
