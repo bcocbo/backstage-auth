@@ -350,7 +350,7 @@ def ver_memoria():
     return salida
 
 
-@app.delete("/memoria/{usuario}")
+@app.delete("/memoria/{usuario:path}")
 def olvidar(usuario: str):
     with _lock:
         _db.execute("DELETE FROM turnos WHERE usuario=?", (usuario,))
