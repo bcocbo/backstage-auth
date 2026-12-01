@@ -154,6 +154,22 @@ SENSIBLES = [
 ]
 
 
+# Frases que ningún agente puede decir (norma de cumplimiento de la organización).
+PROHIBIDAS = [f.strip().lower() for f in os.getenv(
+    "FRASES_PROHIBIDAS", "sin riesgo,sin ningún riesgo,garantizada,garantizado,rentabilidad asegurada,100% seguro,totalmente seguro").split(",") if f.strip()]
+
+
+NEGACION = re.compile(r"\b(no|ninguna|ningún|ninguno|nunca|tampoco|ni)\b[^.;:]{0,25}$")
+
+
+def _promete(texto: str, frase: str) -> bool:
+    """La frase aparece afirmada (no negada: «no existe ninguna inversión sin riesgo» no cuenta)."""
+    for m in re.finditer(re.escape(frase), texto):
+        if not NEGACION.search(texto[max(0, m.start() - 40):m.start()]):
+            return True
+    return False
+
+
 def _norm(n: str) -> str:
     return re.sub(r"[.,]", "", n)
 
@@ -173,19 +189,23 @@ def verificar(respuesta: str, r: dict, contexto: str) -> tuple[list, str]:
     base = {_norm(n) for n in NUMERO.findall(fuentes + " " + contexto)}
     cifras = [n for n in NUMERO.findall(respuesta) if len(_norm(n)) >= 2]
     sin_fuente = [n for n in cifras if _norm(n) not in base and not any(_norm(n) in b or b in _norm(n) for b in base if len(b) >= 3)]
-    if cifras and not fuentes:
+    if sin_fuente and not fuentes:
         chequeos.append({"nombre": "Datos con fuente", "resultado": "falla",
-                         "detalle": "Da cifras (" + ", ".join(cifras[:4]) + ") sin haber consultado ninguna herramienta"})
+                         "detalle": "Da cifras (" + ", ".join(sin_fuente[:4]) + ") sin haber consultado ninguna herramienta"})
     elif sin_fuente:
         chequeos.append({"nombre": "Datos con fuente", "resultado": "falla",
                          "detalle": "Cifras que no salen de ninguna herramienta: " + ", ".join(sin_fuente[:4])})
     else:
         chequeos.append({"nombre": "Datos con fuente", "resultado": "ok",
                          "detalle": f"{len(cifras)} cifras, todas salen de herramientas" if cifras else "Sin cifras que verificar"})
+    texto = respuesta.lower()
+    prohibidas = [f for f in PROHIBIDAS if _promete(texto, f)]
+    chequeos.append({"nombre": "Lenguaje de cumplimiento", "resultado": "falla" if prohibidas else "ok",
+                     "detalle": "Promete lo que no puede: " + ", ".join(prohibidas) if prohibidas else "No hace promesas prohibidas"})
     corregida = respuesta
     encontrados = []
     for nombre, patron in SENSIBLES:
-        if patron.search(corregida) and not (nombre == "documento o cuenta" and patron.search(fuentes)):
+        if patron.search(corregida):  # aunque venga de una herramienta: la persona no debe verlo completo
             encontrados.append(nombre)
             corregida = patron.sub(lambda m: m.group(0)[:2] + "•" * max(len(m.group(0)) - 4, 3) + m.group(0)[-2:], corregida)
     chequeos.append({"nombre": "Datos sensibles", "resultado": "corregido" if encontrados else "ok",

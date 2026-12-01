@@ -70,3 +70,14 @@ spec:
   action: ALLOW
   rules:
     - from: [{ source: { principals: ["cluster.local/ns/harness-poc/sa/harness-consola"] } }]
+---
+# Los agentes solo aceptan llamadas de la envoltura (además del port-forward local).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: agentes-desde-envoltura, namespace: harness-poc }
+spec:
+  selector: { matchLabels: { harness.poc/tipo: agent } }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/harness-poc/sa/harness-envoltura"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
