@@ -23,6 +23,8 @@ import {
   ListItemText,
   makeStyles,
   Switch,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
@@ -33,6 +35,13 @@ import {
 import PublicIcon from '@material-ui/icons/Public';
 import ExtensionIcon from '@material-ui/icons/Extension';
 import { useCallback, useEffect, useState } from 'react';
+import {
+  MemoriaPlataforma,
+  ProbarAgentes,
+  Skill,
+  SkillsPlataforma,
+  VerificacionPlataforma,
+} from './HarnessPiezas';
 
 type Valor = 'heredar' | 'permitir' | 'bloquear';
 type McpOrg = {
@@ -111,12 +120,15 @@ export const HarnessConsolaPage = () => {
   const [error, setError] = useState<Error>();
   const [ocupado, setOcupado] = useState(false);
   const [elegido, setElegido] = useState<string>();
+  const [pestana, setPestana] = useState(0);
+  const [borrador, setBorrador] = useState<Partial<Skill>>();
+  const limpiarBorrador = useCallback(() => setBorrador(undefined), []);
 
   const llamar = useCallback(
-    async (ruta: string, cuerpo?: object) => {
+    async (ruta: string, cuerpo?: object, metodo?: string) => {
       const base = `${await discovery.getBaseUrl('proxy')}/harness-consola`;
       const r = await fetchApi.fetch(`${base}/${ruta}`, {
-        method: cuerpo ? 'POST' : 'GET',
+        method: metodo ?? (cuerpo ? 'POST' : 'GET'),
         headers: cuerpo ? { 'Content-Type': 'application/json' } : undefined,
         body: cuerpo ? JSON.stringify(cuerpo) : undefined,
       });
@@ -222,10 +234,39 @@ export const HarnessConsolaPage = () => {
   return (
     <Page themeId="tool">
       <Header
-        title="Consola del harness externo"
-        subtitle="Reglas de la organización y de cada agente. Se aplican sin tocar el código ni la configuración de ningún agente."
+        title="Harness externo de agentes"
+        subtitle="Lo que la plataforma le da a cada agente (memoria, skills, verificación) y lo que controla (permisos). Todo sin tocar el código de ningún agente."
       />
       <Content>
+        <Tabs
+          value={pestana}
+          onChange={(_e, v) => setPestana(v)}
+          indicatorColor="primary"
+          textColor="primary"
+          variant="scrollable"
+          style={{ marginBottom: 16 }}
+        >
+          <Tab label="Probar agentes" />
+          <Tab label="Skills" />
+          <Tab label="Memoria" />
+          <Tab label="Verificación" />
+          <Tab label="Permisos y control" />
+        </Tabs>
+        {pestana === 0 && <ProbarAgentes llamar={llamar} />}
+        {pestana === 1 && (
+          <SkillsPlataforma llamar={llamar} borrador={borrador} limpiarBorrador={limpiarBorrador} />
+        )}
+        {pestana === 2 && <MemoriaPlataforma llamar={llamar} />}
+        {pestana === 3 && (
+          <VerificacionPlataforma
+            llamar={llamar}
+            crearSkill={s => {
+              setBorrador(s);
+              setPestana(1);
+            }}
+          />
+        )}
+        {pestana === 4 && (
         <Grid container spacing={3}>
           <Grid item xs={12}>
             <InfoCard title="Controles de la organización">
@@ -497,6 +538,7 @@ export const HarnessConsolaPage = () => {
             </InfoCard>
           </Grid>
         </Grid>
+        )}
       </Content>
     </Page>
   );
