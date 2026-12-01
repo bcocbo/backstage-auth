@@ -160,7 +160,10 @@ export const ProbarAgentes = ({ llamar }: { llamar: Llamar }) => {
   }, [llamar]);
 
   const lista = mensajes[agente] ?? [];
-  useEffect(() => fin.current?.scrollIntoView({ behavior: 'smooth' }), [lista.length]);
+  useEffect(() => {
+    // Sin return: en Chrome reciente scrollIntoView devuelve una promesa y React la tomaría como limpieza.
+    fin.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [lista.length]);
 
   const agregar = (m: Mensaje) =>
     setMensajes(prev => ({ ...prev, [agente]: [...(prev[agente] ?? []), m] }));
