@@ -93,7 +93,7 @@ def aprender_del_usuario(usuario: str, pregunta: str) -> list:
         if m:
             valor = m.group(1).strip()
             if clave == "recordar":
-                clave = "nota: " + valor[:40]
+                clave = "preferencia" if "prefier" in valor.lower() else "nota"
             with _lock:
                 _db.execute("INSERT OR REPLACE INTO perfil VALUES (?, ?, ?, ?)", (usuario, clave, valor, time.time()))
                 _db.commit()
