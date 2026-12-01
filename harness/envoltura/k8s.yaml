@@ -1,0 +1,72 @@
+# Envoltura del harness externo: memoria, skills y verificación que la plataforma le da a cada agente.
+# Código en el ConfigMap harness-envoltura-codigo (app.py). Datos (skills, memoria, evaluaciones) en un volumen.
+# Solo la consola (la que muestra Kaizen) puede llamarla.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: harness-envoltura, namespace: harness-poc }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: harness-envoltura-datos, namespace: harness-poc }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: harness-envoltura-config, namespace: harness-poc }
+data:
+  AGENTES: >-
+    {"atencion-prueba_aiagent": {"titulo": "Agente de productos", "url": "http://atencion-prueba-aiagent.harness-poc.svc.cluster.local"},
+     "inventario-aws_aiagent": {"titulo": "Agente de inventario AWS", "url": "http://inventario-aws-aiagent.harness-poc.svc.cluster.local"},
+     "clima-prueba_aiagent": {"titulo": "Agente de clima", "url": "http://clima-prueba-aiagent.harness-poc.svc.cluster.local"},
+     "internet-prueba_aiagent": {"titulo": "Agente con internet", "url": "http://internet-prueba-aiagent.harness-poc.svc.cluster.local"}}
+  DATOS: /datos
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: harness-envoltura, namespace: harness-poc, labels: { app: harness-envoltura } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: harness-envoltura } }
+  template:
+    metadata:
+      labels: { app: harness-envoltura }
+      annotations:
+        proxy.istio.io/config: '{ "holdApplicationUntilProxyStarts": true }'
+    spec:
+      serviceAccountName: harness-envoltura
+      securityContext: { fsGroup: 1000 }
+      containers:
+        - name: envoltura
+          image: 226633502530.dkr.ecr.us-east-1.amazonaws.com/harness-poc/agente:v1
+          command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: harness-envoltura-config } }]
+          readinessProbe: { httpGet: { path: /health, port: 8080 }, periodSeconds: 10 }
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { cpu: 500m, memory: 256Mi } }
+          volumeMounts:
+            - { name: codigo, mountPath: /app }
+            - { name: datos, mountPath: /datos }
+      volumes:
+        - name: codigo
+          configMap: { name: harness-envoltura-codigo }
+        - name: datos
+          persistentVolumeClaim: { claimName: harness-envoltura-datos }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: harness-envoltura, namespace: harness-poc }
+spec:
+  selector: { app: harness-envoltura }
+  ports: [{ name: http, port: 80, targetPort: 8080 }]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: harness-envoltura-desde-consola, namespace: harness-poc }
+spec:
+  selector: { matchLabels: { app: harness-envoltura } }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/harness-poc/sa/harness-consola"] } }]

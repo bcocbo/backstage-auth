@@ -19,7 +19,7 @@ import os
 import time
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -34,6 +34,8 @@ app = FastAPI(title="Consola harness externo")
 TOKEN = os.getenv("CONSOLA_TOKEN", "")
 KAIZEN_USERINFO = os.getenv("KAIZEN_USERINFO", "http://backstage-auth.backstage-auth.svc.cluster.local:7007/api/auth/v1/userinfo")
 _sesiones: dict = {}  # token de usuario -> vence (cache corto para no validar en cada llamada)
+_usuarios: dict = {}  # token de usuario -> identidad en Kaizen (para la memoria por persona)
+ENVOLTURA = os.getenv("ENVOLTURA_URL", "http://harness-envoltura.harness-poc.svc.cluster.local")
 
 
 async def sesion_valida(autorizacion: str) -> bool:
@@ -49,6 +51,10 @@ async def sesion_valida(autorizacion: str) -> bool:
         return False
     if r.status_code == 200:
         _sesiones[autorizacion] = time.time() + 60
+        try:
+            _usuarios[autorizacion] = r.json().get("claims", {}).get("sub", "") or "kaizen"
+        except ValueError:
+            _usuarios[autorizacion] = "kaizen"
         return True
     return False
 
@@ -272,6 +278,22 @@ def cambiar_agente(agente: str, p: ControlAgente):
 @app.get("/api/decisiones")
 def ver_decisiones():
     return decisiones()
+
+
+# ---------- Lo que la plataforma le da al agente (envoltura): memoria, skills y verificación ----------
+@app.api_route("/api/harness/{ruta:path}", methods=["GET", "POST", "PUT", "DELETE"])
+async def envoltura(ruta: str, request: Request):
+    """Pasa a harness-envoltura. En el chat, la identidad del usuario la pone Kaizen, no el navegador."""
+    cuerpo = await request.body()
+    if ruta == "chat" and request.method == "POST":
+        datos = json.loads(cuerpo or b"{}")
+        usuario = _usuarios.get(request.headers.get("authorization", ""))
+        datos["usuario"] = usuario or datos.get("usuario") or "operador-local"
+        cuerpo = json.dumps(datos).encode()
+    async with httpx.AsyncClient(timeout=300) as c:
+        r = await c.request(request.method, f"{ENVOLTURA}/{ruta}", params=request.query_params, content=cuerpo,
+                            headers={"content-type": "application/json"})
+    return JSONResponse(r.json() if r.content else {}, status_code=r.status_code)
 
 
 @app.get("/", response_class=HTMLResponse)

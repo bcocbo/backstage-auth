@@ -171,6 +171,9 @@ app = FastAPI(title=AGENTE)
 
 class Pregunta(BaseModel):
     pregunta: str
+    # Lo que entrega el harness externo (opcional): memoria de la conversación y skills de la plataforma.
+    historial: list[dict] = []
+    instrucciones_plataforma: str = ""
 
 
 @app.get("/health")
@@ -273,12 +276,17 @@ async def preguntar(p: Pregunta):
                 bloqueos.append({"tool": nombre, "motivo": motivo})
                 traza("bloqueado_por_plataforma", mcp=nombre, motivo=motivo)
     _bloqueos_internet.clear()
-    agente = create_react_agent(modelo, tools, prompt=INSTRUCCIONES)
-    resultado = await agente.ainvoke({"messages": [("user", p.pregunta)]})
+    prompt = INSTRUCCIONES + (("\n\n" + p.instrucciones_plataforma) if p.instrucciones_plataforma else "")
+    previos = [("user" if h.get("rol") == "usuario" else "assistant", str(h.get("texto", ""))) for h in p.historial[-12:]]
+    if p.instrucciones_plataforma or previos:
+        traza("contexto_de_la_plataforma", id=id_traza, turnos_previos=len(previos), con_skills=bool(p.instrucciones_plataforma))
+    agente = create_react_agent(modelo, tools, prompt=prompt)
+    resultado = await agente.ainvoke({"messages": previos + [("user", p.pregunta)]})
     bloqueos += _bloqueos_internet
     usadas = [tc["name"] for m in resultado["messages"] for tc in (getattr(m, "tool_calls", None) or [])]
     for nombre in usadas:
         traza("tool_usada", id=id_traza, tool=nombre)
     respuesta = resultado["messages"][-1].content
     traza("respuesta", id=id_traza, tools=usadas, bloqueos=len(bloqueos))
-    return {"id_traza": id_traza, "respuesta": respuesta, "tools_usadas": usadas, "bloqueos": bloqueos}
+    fuentes = [str(m.content)[:1500] for m in resultado["messages"] if getattr(m, "type", "") == "tool"]
+    return {"id_traza": id_traza, "respuesta": respuesta, "tools_usadas": usadas, "bloqueos": bloqueos, "fuentes": fuentes}
